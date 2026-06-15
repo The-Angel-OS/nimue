@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 
 function stardate(): string {
@@ -120,6 +121,27 @@ export default function BridgePage() {
       <p style={{ fontSize: '0.6rem', letterSpacing: '0.16em', color: 'var(--lcars-text-muted)' }}>
         TAP THE DELTA — HAPTIC PULSES: <span style={{ color: 'var(--lcars-peach)' }}>{taps}</span>
       </p>
+
+      <Link
+        href="/spaces"
+        style={{
+          marginTop: 4,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '0.7rem 1.4rem 0.7rem 1.1rem',
+          borderRadius: '0 999px 999px 0',
+          background: 'var(--lcars-amber)',
+          color: '#0a0a14',
+          fontSize: '0.72rem',
+          fontWeight: 700,
+          letterSpacing: '0.2em',
+          textDecoration: 'none',
+        }}
+      >
+        <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+        ENTER BRIDGE ▸ SPACES
+      </Link>
     </main>
   )
 }

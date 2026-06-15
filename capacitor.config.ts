@@ -24,6 +24,12 @@ const config: CapacitorConfigShape = {
     backgroundColor: '#0a0a14',
   },
   plugins: {
+    // Route fetch() through the native HTTP stack so cross-origin calls to Angel OS
+    // enterprises bypass the WebView CORS sandbox. This is why Nimue can hit
+    // https://spacesangels.com/api/* directly with no backend CORS changes.
+    CapacitorHttp: {
+      enabled: true,
+    },
     SplashScreen: {
       launchShowDuration: 900,
       launchAutoHide: true,

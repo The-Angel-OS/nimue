@@ -1,0 +1,175 @@
+/**
+ * payload-client — thin REST client for Angel OS Payload backend.
+ *
+ * Pattern (lifted from C:\Dev\mediaserver):
+ *   1. Fetch with timeout
+ *   2. On success: cache result in localStorage and return { source: 'live' }
+ *   3. On failure: return cached result with { source: 'cache' }
+ *   4. On no cache:  return { source: 'empty' }
+ *
+ * Every call is scoped to the currently selected Enterprise (from
+ * `getCurrentEnterprise()`), so switching enterprises in the Header swaps the
+ * entire data backend without touching call sites.
+ */
+
+import { ENTERPRISE_STORAGE_KEY, getEnterpriseById, type Enterprise } from './enterprise'
+
+export type PayloadSource = 'live' | 'cache' | 'empty'
+
+export interface PayloadResult<T> {
+  data: T | null
+  source: PayloadSource
+  cachedAt?: number
+  error?: string
+  responseMs?: number
+}
+
+const DEFAULT_TIMEOUT = 6000
+const CACHE_PREFIX = 'nimue.cache.'
+
+function isBrowser() {
+  return typeof window !== 'undefined'
+}
+
+export function getCurrentEnterprise(): Enterprise {
+  if (!isBrowser()) return getEnterpriseById(null)
+  return getEnterpriseById(window.localStorage.getItem(ENTERPRISE_STORAGE_KEY))
+}
+
+/**
+ * Absolute URL on the currently selected enterprise backend.
+ *
+ * Use this for the rich UI components (chat, livekit, space-ops) that were
+ * harvested with a same-origin `SERVER_URL = ''` assumption. This client owns
+ * no backend, so every `/api/*` call must be retargeted at the selected
+ * enterprise — exactly like `payloadFetch` already does for read data.
+ */
+export function serverUrl(path = ''): string {
+  const base = getCurrentEnterprise().baseUrl.replace(/\/$/, '')
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+/**
+ * Enterprise-aware `fetch` for the rich components. Same semantics as a raw
+ * `fetch` (caller owns streaming / JSON / multipart), but the origin and
+ * credentials are correct for the selected enterprise.
+ *
+ * Cross-origin auth (Path A): relies on the backend emitting credentialed CORS
+ * (`Access-Control-Allow-Credentials: true` + echoed origin) and `SameSite=None`
+ * session cookies. A future bearer-token path can inject `Authorization` here in
+ * one place without touching call sites.
+ */
+export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(serverUrl(path), { credentials: 'include', ...init })
+}
+
+function cacheKey(enterpriseId: string, path: string) {
+  return `${CACHE_PREFIX}${enterpriseId}:${path}`
+}
+
+function readCache<T>(enterpriseId: string, path: string): { data: T; cachedAt: number } | null {
+  if (!isBrowser()) return null
+  try {
+    const raw = window.localStorage.getItem(cacheKey(enterpriseId, path))
+    if (!raw) return null
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function writeCache<T>(enterpriseId: string, path: string, data: T) {
+  if (!isBrowser()) return
+  try {
+    window.localStorage.setItem(
+      cacheKey(enterpriseId, path),
+      JSON.stringify({ data, cachedAt: Date.now() }),
+    )
+  } catch {
+    // Quota exceeded — silently drop
+  }
+}
+
+export async function payloadFetch<T = unknown>(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<PayloadResult<T>> {
+  const enterprise = getCurrentEnterprise()
+  const url = `${enterprise.baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
+  const controller = new AbortController()
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_TIMEOUT
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const started = Date.now()
+
+  try {
+    const res = await fetch(url, {
+      ...init,
+      credentials: 'include',
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers || {}),
+      },
+    })
+    clearTimeout(timer)
+    const responseMs = Date.now() - started
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`)
+    }
+
+    const data = (await res.json()) as T
+    writeCache(enterprise.id, path, data)
+    return { data, source: 'live', responseMs }
+  } catch (err) {
+    clearTimeout(timer)
+    const cached = readCache<T>(enterprise.id, path)
+    if (cached) {
+      return {
+        data: cached.data,
+        source: 'cache',
+        cachedAt: cached.cachedAt,
+        error: err instanceof Error ? err.message : String(err),
+        responseMs: Date.now() - started,
+      }
+    }
+    return {
+      data: null,
+      source: 'empty',
+      error: err instanceof Error ? err.message : String(err),
+      responseMs: Date.now() - started,
+    }
+  }
+}
+
+// ── Typed accessors ──────────────────────────────────────────────────────────
+
+interface PayloadList<T> {
+  docs: T[]
+  totalDocs: number
+  limit: number
+  page: number
+  totalPages: number
+}
+
+export const listSpaces = () =>
+  payloadFetch<PayloadList<any>>('/api/spaces?limit=100&depth=1')
+
+export const listPosts = () =>
+  payloadFetch<PayloadList<any>>('/api/posts?limit=20&depth=1&sort=-publishedAt')
+
+export const listEvents = () =>
+  payloadFetch<PayloadList<any>>('/api/events?limit=20&depth=1&sort=-startDate')
+
+export const listProducts = () =>
+  payloadFetch<PayloadList<any>>('/api/products?limit=20&depth=1')
+
+export const listOrders = () =>
+  payloadFetch<PayloadList<any>>('/api/orders?limit=20&depth=1&sort=-createdAt')
+
+export const listTenants = () =>
+  payloadFetch<PayloadList<any>>('/api/tenants?limit=100&depth=0')
+
+export const getMe = () => payloadFetch<{ user: any | null }>('/api/users/me')
+
+export const healthCheck = () => payloadFetch<{ status: string }>('/api/health')
