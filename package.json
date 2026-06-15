@@ -1,0 +1,39 @@
+{
+  "name": "nimue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nimue — the handheld Starfleet client for Angel OS (native-first Android, Capacitor + Next.js)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev -H 0.0.0.0 -p 3002",
+    "build": "cross-env NODE_OPTIONS=--no-deprecation next build",
+    "start": "cross-env NODE_OPTIONS=--no-deprecation next start -H 0.0.0.0 -p 3002",
+    "typecheck": "tsc --noEmit",
+    "cap:sync": "pnpm build && npx cap sync android",
+    "cap:run": "pnpm build && npx cap sync android && npx cap run android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/preferences": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0",
+    "cross-env": "^7.0.3",
+    "next": "16.1.6",
+    "react": "19.2.1",
+    "react-dom": "19.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "@types/node": "22.5.4",
+    "@types/react": "19.2.9",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.7.2"
+  },
+  "engines": {
+    "node": "^18.20.2 || >=20.9.0"
+  }
+}

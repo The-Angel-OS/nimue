@@ -1,0 +1,125 @@
+'use client'
+
+import React, { useEffect, useState } from 'react'
+import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
+
+function stardate(): string {
+  const now = new Date()
+  const startOfYear = new Date(now.getFullYear(), 0, 0)
+  const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86400000)
+  return `${now.getFullYear()}.${String(dayOfYear).padStart(3, '0')}`
+}
+
+export default function BridgePage() {
+  const [platform, setPlatform] = useState('web')
+  const [date, setDate] = useState('—')
+  const [taps, setTaps] = useState(0)
+
+  useEffect(() => {
+    setDate(stardate())
+    // Detect whether we're inside the native Capacitor shell.
+    import('@capacitor/core')
+      .then(({ Capacitor }) => setPlatform(Capacitor.getPlatform()))
+      .catch(() => setPlatform('web'))
+  }, [])
+
+  // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
+  async function pulse() {
+    setTaps((t) => t + 1)
+    try {
+      const { Haptics, ImpactStyle } = await import('@capacitor/haptics')
+      await Haptics.impact({ style: ImpactStyle.Medium })
+    } catch {
+      /* web / plugin unavailable — silent */
+    }
+  }
+
+  const native = platform === 'android' || platform === 'ios'
+
+  return (
+    <main
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '1.5rem',
+        textAlign: 'center',
+        padding: '2rem 1.25rem',
+      }}
+    >
+      {/* LCARS top rail */}
+      <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8 }}>
+        <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-amber)' }} />
+        <div style={{ flex: 1, height: 14, background: 'rgba(245,166,35,0.10)' }} />
+        <div style={{ width: 28, height: 14, background: 'var(--lcars-blue-deep)' }} />
+        <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-lavender)' }} />
+      </div>
+
+      <button
+        type="button"
+        onClick={pulse}
+        aria-label="Pulse the delta"
+        style={{
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          width: 'min(78vw, 360px)',
+          maxWidth: 360,
+          WebkitTapHighlightColor: 'transparent',
+        }}
+      >
+        <StarfleetSacredSVG className="w-full h-auto" />
+      </button>
+
+      <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
+        <h1
+          style={{
+            fontSize: '2.4rem',
+            letterSpacing: '0.35em',
+            fontWeight: 700,
+            color: 'var(--lcars-amber)',
+            textShadow: '0 0 18px rgba(245,166,35,0.35)',
+            paddingLeft: '0.35em',
+          }}
+        >
+          NIMUE
+        </h1>
+        <p style={{ marginTop: 6, fontSize: '0.72rem', letterSpacing: '0.3em', color: 'var(--lcars-blue)' }}>
+          STARFLEET CLIENT · ANGEL OS
+        </p>
+      </div>
+
+      {/* status line */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          fontSize: '0.62rem',
+          letterSpacing: '0.18em',
+          color: 'var(--lcars-text-muted)',
+          textTransform: 'uppercase',
+        }}
+      >
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: native ? 'var(--lcars-green)' : 'var(--lcars-amber)',
+            animation: 'lcars-heartbeat 2s ease-in-out infinite',
+          }}
+        />
+        <span>{native ? `On Device · ${platform}` : 'Web Preview'}</span>
+        <span style={{ color: 'var(--lcars-blue-deep)' }}>·</span>
+        <span>Stardate {date}</span>
+      </div>
+
+      <p style={{ fontSize: '0.6rem', letterSpacing: '0.16em', color: 'var(--lcars-text-muted)' }}>
+        TAP THE DELTA — HAPTIC PULSES: <span style={{ color: 'var(--lcars-peach)' }}>{taps}</span>
+      </p>
+    </main>
+  )
+}
