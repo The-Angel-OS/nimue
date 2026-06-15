@@ -22,6 +22,8 @@ export default function BridgePage() {
     import('@capacitor/core')
       .then(({ Capacitor }) => setPlatform(Capacitor.getPlatform()))
       .catch(() => setPlatform('web'))
+    // Restore the saved bearer token for the active enterprise (if any).
+    import('@/lib/auth').then(({ hydrateToken }) => hydrateToken()).catch(() => {})
   }, [])
 
   // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
@@ -122,26 +124,64 @@ export default function BridgePage() {
         TAP THE DELTA — HAPTIC PULSES: <span style={{ color: 'var(--lcars-peach)' }}>{taps}</span>
       </p>
 
-      <Link
-        href="/spaces"
-        style={{
-          marginTop: 4,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '0.7rem 1.4rem 0.7rem 1.1rem',
-          borderRadius: '0 999px 999px 0',
-          background: 'var(--lcars-amber)',
-          color: '#0a0a14',
-          fontSize: '0.72rem',
-          fontWeight: 700,
-          letterSpacing: '0.2em',
-          textDecoration: 'none',
-        }}
-      >
-        <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-        ENTER BRIDGE ▸ SPACES
-      </Link>
+      <nav style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 8, width: 'min(82vw, 320px)' }}>
+        <Link
+          href="/enterprises"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '0.7rem 1.2rem',
+            borderRadius: '0 999px 999px 0',
+            background: 'var(--lcars-lavender)',
+            color: '#0a0a14',
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            letterSpacing: '0.18em',
+            textDecoration: 'none',
+          }}
+        >
+          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+          FIND ENTERPRISE
+        </Link>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Link
+            href="/login"
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              padding: '0.7rem',
+              borderRadius: 999,
+              background: 'transparent',
+              border: '1px solid var(--lcars-blue)',
+              color: 'var(--lcars-blue)',
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              letterSpacing: '0.16em',
+              textDecoration: 'none',
+            }}
+          >
+            AUTHORIZE
+          </Link>
+          <Link
+            href="/spaces"
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              padding: '0.7rem',
+              borderRadius: 999,
+              background: 'var(--lcars-amber)',
+              color: '#0a0a14',
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              letterSpacing: '0.16em',
+              textDecoration: 'none',
+            }}
+          >
+            SPACES
+          </Link>
+        </div>
+      </nav>
     </main>
   )
 }

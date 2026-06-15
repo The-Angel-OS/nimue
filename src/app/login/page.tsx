@@ -1,0 +1,117 @@
+'use client'
+
+import React, { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { login, getMe, hydrateToken, type AuthUser } from '@/lib/auth'
+import { getCurrentEnterprise } from '@/lib/payload-client'
+
+const railTop = (
+  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
+    <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-blue-deep)' }} />
+    <div style={{ flex: 1, height: 14, background: 'rgba(68,136,204,0.10)' }} />
+    <div style={{ width: 28, height: 14, background: 'var(--lcars-amber)' }} />
+    <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-green)' }} />
+  </div>
+)
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '0.8rem 1rem',
+  borderRadius: 10,
+  border: '1px solid rgba(153,204,255,0.25)',
+  background: 'rgba(17,17,34,0.6)',
+  color: '#e8ecff',
+  fontSize: '0.9rem',
+  fontFamily: 'inherit',
+  outline: 'none',
+}
+
+export default function LoginPage() {
+  const router = useRouter()
+  const [entName, setEntName] = useState('—')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [me, setMe] = useState<AuthUser | null>(null)
+
+  useEffect(() => {
+    setEntName(getCurrentEnterprise().name)
+    // If a token is already stored for this enterprise, show signed-in state.
+    hydrateToken().then(async (tok) => {
+      if (tok) setMe(await getMe().catch(() => null))
+    })
+  }, [])
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setErr(null)
+    try {
+      const user = await login(email.trim(), password)
+      setMe(user)
+      router.push('/spaces')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Login failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main style={{ minHeight: '100dvh', padding: '2.5rem 1.1rem 2rem', display: 'flex', flexDirection: 'column' }}>
+      {railTop}
+
+      <header style={{ marginBottom: '1.5rem' }}>
+        <Link href="/enterprises" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
+          ‹ FEDERATION
+        </Link>
+        <h1 style={{ marginTop: 6, fontSize: '1.6rem', letterSpacing: '0.22em', fontWeight: 700, color: 'var(--lcars-blue)', textShadow: '0 0 14px rgba(153,204,255,0.3)' }}>
+          AUTHORIZE
+        </h1>
+        <p style={{ marginTop: 4, fontSize: '0.62rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
+          Signing in to <span style={{ color: 'var(--lcars-amber)' }}>{entName}</span>
+        </p>
+      </header>
+
+      {me ? (
+        <div style={{ display: 'grid', gap: 12 }}>
+          <div style={{ border: '1px solid rgba(34,204,136,0.3)', borderRadius: 12, padding: '1rem', fontSize: '0.8rem' }}>
+            <div style={{ color: 'var(--lcars-green)', letterSpacing: '0.12em', fontSize: '0.6rem', textTransform: 'uppercase' }}>Authorized</div>
+            <div style={{ marginTop: 6, color: '#e8ecff' }}>{me.email ?? me.id}</div>
+            {Array.isArray(me.roles) && (
+              <div style={{ marginTop: 2, fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>{me.roles.join(' · ')}</div>
+            )}
+          </div>
+          <Link href="/spaces" style={{ textAlign: 'center', padding: '0.8rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-amber)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.2em', textDecoration: 'none' }}>
+            ENTER ▸ SPACES
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={onSubmit} style={{ display: 'grid', gap: 12 }}>
+          <input style={inputStyle} type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input style={inputStyle} type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
+          <button
+            type="submit"
+            disabled={busy}
+            style={{
+              padding: '0.85rem',
+              borderRadius: '0 999px 999px 0',
+              border: 'none',
+              background: busy ? 'rgba(245,166,35,0.4)' : 'var(--lcars-amber)',
+              color: '#0a0a14',
+              fontWeight: 700,
+              fontSize: '0.74rem',
+              letterSpacing: '0.2em',
+              cursor: busy ? 'wait' : 'pointer',
+            }}
+          >
+            {busy ? 'AUTHORIZING…' : 'AUTHORIZE'}
+          </button>
+        </form>
+      )}
+    </main>
+  )
+}

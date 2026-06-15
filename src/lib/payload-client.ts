@@ -31,9 +31,26 @@ function isBrowser() {
   return typeof window !== 'undefined'
 }
 
+// A selected enterprise may be a registry entry OR a federation tenant the user
+// discovered + picked at runtime (stored as JSON).
+const SELECTED_ENTERPRISE_KEY = 'nimue.enterprise.selected'
+
 export function getCurrentEnterprise(): Enterprise {
   if (!isBrowser()) return getEnterpriseById(null)
+  try {
+    const raw = window.localStorage.getItem(SELECTED_ENTERPRISE_KEY)
+    if (raw) return JSON.parse(raw) as Enterprise
+  } catch {
+    /* fall through to registry */
+  }
   return getEnterpriseById(window.localStorage.getItem(ENTERPRISE_STORAGE_KEY))
+}
+
+/** Set the active enterprise (registry entry or a discovered federation tenant). */
+export function setCurrentEnterprise(ent: Enterprise): void {
+  if (!isBrowser()) return
+  window.localStorage.setItem(SELECTED_ENTERPRISE_KEY, JSON.stringify(ent))
+  window.localStorage.setItem(ENTERPRISE_STORAGE_KEY, ent.id)
 }
 
 /**
@@ -49,6 +66,21 @@ export function serverUrl(path = ''): string {
   return `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
+// ── Bearer-token auth (mobile-clean; no third-party cookies) ──────────────────
+// In-memory token; persisted to native storage by `lib/auth.ts` (Preferences).
+// Payload accepts the JWT as `Authorization: JWT <token>`.
+let _authToken: string | null = null
+
+export function setAuthToken(token: string | null): void {
+  _authToken = token
+}
+export function getAuthToken(): string | null {
+  return _authToken
+}
+export function authHeaders(): Record<string, string> {
+  return _authToken ? { Authorization: `JWT ${_authToken}` } : {}
+}
+
 /**
  * Enterprise-aware `fetch` for the rich components. Same semantics as a raw
  * `fetch` (caller owns streaming / JSON / multipart), but the origin and
@@ -60,7 +92,11 @@ export function serverUrl(path = ''): string {
  * one place without touching call sites.
  */
 export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(serverUrl(path), { credentials: 'include', ...init })
+  return fetch(serverUrl(path), {
+    credentials: 'include',
+    ...init,
+    headers: { ...authHeaders(), ...(init?.headers || {}) },
+  })
 }
 
 function cacheKey(enterpriseId: string, path: string) {
@@ -108,6 +144,7 @@ export async function payloadFetch<T = unknown>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
+        ...authHeaders(),
         ...(init?.headers || {}),
       },
     })
