@@ -20,7 +20,9 @@ const config: CapacitorConfigShape = {
   },
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    // captureInput must stay OFF — when on, the WebView intercepts input events
+    // and breaks Gboard glide + voice typing (the IME can't compose freely).
+    captureInput: false,
     backgroundColor: '#0a0a14',
   },
   plugins: {

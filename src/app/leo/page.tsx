@@ -314,12 +314,12 @@ export default function LeoPage() {
             >
               🖼
             </button>
-            <input
+            <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKey}
               placeholder={pending.length ? 'Add a note (optional)…' : 'Message LEO…'}
-              type="text"
+              rows={1}
               inputMode="text"
               autoCapitalize="sentences"
               autoCorrect="on"
@@ -327,8 +327,11 @@ export default function LeoPage() {
               enterKeyHint="send"
               style={{
                 flex: 1,
-                padding: '0.7rem 1rem',
-                borderRadius: 999,
+                padding: '0.6rem 1rem',
+                borderRadius: 18,
+                resize: 'none',
+                maxHeight: 120,
+                lineHeight: 1.35,
                 border: '1px solid rgba(245,166,35,0.25)',
                 background: 'rgba(17,17,34,0.7)',
                 color: '#e8ecff',
