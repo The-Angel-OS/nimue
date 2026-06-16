@@ -91,6 +91,17 @@ export function authHeaders(): Record<string, string> {
  * session cookies. A future bearer-token path can inject `Authorization` here in
  * one place without touching call sites.
  */
+/**
+ * Absolutize a possibly-relative media/image URL against the active enterprise.
+ * Media URLs come back relative (e.g. /api/media/file/x.jpg); the web resolves
+ * them same-origin, but Nimue's origin is https://localhost so they must be
+ * prefixed with the enterprise base or images 404.
+ */
+export function absUrl(url: string): string {
+  if (!url) return url
+  return /^https?:\/\//i.test(url) ? url : serverUrl(url)
+}
+
 export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return fetch(serverUrl(path), {
     credentials: 'include',

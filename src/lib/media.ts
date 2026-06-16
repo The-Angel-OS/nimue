@@ -1,18 +1,47 @@
 /**
  * media.ts — upload photos to the active enterprise and pick them natively.
  *
- * Powers LEO photo-inventory. We build the multipart body BY HAND (one binary
- * payload) rather than relying on FormData, because CapacitorHttp drops the text
- * parts of a FormData on native (the file survives, but `alt` / `tenant` vanish →
- * "fields invalid"). We also send `tenant` explicitly — Nimue uses bearer tokens,
- * so there's no payload-tenant cookie for the backend to auto-assign from.
+ * Powers LEO photo-inventory. Native FormData multipart (works now that we use
+ * standard WebView fetch). We send `tenant` explicitly — Nimue uses bearer tokens,
+ * so there's no payload-tenant cookie for the backend to auto-assign from. When
+ * the active enterprise was picked from the static registry (no tenantId), we
+ * resolve the tenant from the host so uploads still get "Assigned Tenant".
  */
 
-import { apiFetch, getCurrentEnterprise } from './payload-client'
+import { apiFetch, payloadFetch, getCurrentEnterprise, absUrl } from './payload-client'
 
 export interface UploadedMedia {
   mediaId: number | string
   url: string
+}
+
+// Cache resolved tenant ids per host so we don't re-query each upload.
+const tenantIdCache = new Map<string, string | number>()
+
+async function resolveTenantId(): Promise<string | number | undefined> {
+  const ent = getCurrentEnterprise()
+  if (ent.tenantId != null) return ent.tenantId
+  let host = ent.baseUrl
+  try {
+    host = new URL(ent.baseUrl).host
+  } catch {
+    /* keep */
+  }
+  if (tenantIdCache.has(host)) return tenantIdCache.get(host)
+  const slug = host.split('.')[0]
+  for (const q of [`where[domain][equals]=${host}`, `where[slug][equals]=${slug}`]) {
+    try {
+      const r = await payloadFetch<{ docs: any[] }>(`/api/tenants?${q}&limit=1&depth=0`)
+      const id = (r.data as any)?.docs?.[0]?.id
+      if (id != null) {
+        tenantIdCache.set(host, id)
+        return id
+      }
+    } catch {
+      /* try next */
+    }
+  }
+  return undefined
 }
 
 /** POST a single blob to /api/media (native multipart FormData). Returns id + URL. */
@@ -20,11 +49,11 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   if (blob.size === 0) {
     throw new Error('Photo could not be read (empty). Try the camera, or re-pick from the gallery.')
   }
-  const tenantId = getCurrentEnterprise().tenantId
+  const tenantId = await resolveTenantId()
 
   const form = new FormData()
   form.append('file', blob, filename)
-  form.append('alt', alt) // Angel OS Media requires alt text
+  form.append('alt', alt && alt.trim() ? alt : 'photo') // Media requires non-empty alt
   if (tenantId != null) form.append('tenant', String(tenantId)) // bearer auth → no auto-tenant
 
   // No Content-Type header: the browser sets multipart/form-data + boundary.
@@ -44,7 +73,7 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   const mediaId = doc?.id
   const url: string | undefined = doc?.url
   if (!mediaId || !url) throw new Error('Upload returned no id/url')
-  return { mediaId, url }
+  return { mediaId, url: absUrl(url) }
 }
 
 /**

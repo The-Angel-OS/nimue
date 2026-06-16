@@ -8,7 +8,7 @@
  * a "thinking… → full reply" UX and unlocks photo inventory.
  */
 
-import { apiFetch, getCurrentEnterprise } from './payload-client'
+import { apiFetch, getCurrentEnterprise, absUrl } from './payload-client'
 
 export interface LeoChannel {
   spaceId: string
@@ -56,7 +56,7 @@ function extractImagesFromText(text: string): LeoImage[] {
   let m: RegExpExecArray | null
   while ((m = IMG_RE.exec(text)) !== null) {
     const url = m[1] || m[2]
-    if (url) out.push({ url })
+    if (url) out.push({ url: absUrl(url) })
   }
   return out
 }
@@ -85,7 +85,7 @@ function parseSSE(raw: string): LeoReply {
         } else if (event === 'delta' && typeof data.text === 'string') {
           deltaText += data.text
         } else if ((event === 'images' || event === 'done') && Array.isArray(data.images)) {
-          for (const im of data.images as LeoImage[]) if (im?.url) images.push(im)
+          for (const im of data.images as LeoImage[]) if (im?.url) images.push({ ...im, url: absUrl(im.url) })
         }
         if (event === 'done' && typeof data.text === 'string') doneText = data.text
       } catch {
@@ -141,8 +141,8 @@ export function imagesFromAttachments(atts: unknown): LeoImage[] {
     if (media && typeof media === 'object') {
       const url = media.url as string | undefined
       const mime = (media.mimeType as string) || ''
-      if (url && (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(url))) {
-        out.push({ url, alt: (att.caption as string) || (media.alt as string), mediaId: media.id as number })
+      if (url && (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp)/i.test(url))) {
+        out.push({ url: absUrl(url), alt: (att.caption as string) || (media.alt as string), mediaId: media.id as number })
       }
     }
   }
