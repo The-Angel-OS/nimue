@@ -18,11 +18,14 @@ import {
   getCurrentEnterprise,
   payloadFetch,
 } from './payload-client'
+import { apexOf } from './enterprise'
 
 const TOKEN_PREFIX = 'nimue.token.'
 
-function tokenKey(enterpriseId?: string): string {
-  return `${TOKEN_PREFIX}${enterpriseId ?? getCurrentEnterprise().id}`
+// Keyed by apex (not per-tenant) so one login roams every portal subdomain of
+// the same node without re-authenticating.
+function tokenKey(): string {
+  return `${TOKEN_PREFIX}${apexOf(getCurrentEnterprise())}`
 }
 
 export interface AuthUser {

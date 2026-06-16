@@ -189,8 +189,13 @@ interface PayloadList<T> {
   totalPages: number
 }
 
-export const listSpaces = () =>
-  payloadFetch<PayloadList<any>>('/api/spaces?limit=100&depth=1')
+export const listSpaces = () => {
+  // Scope to THIS enterprise's tenant when known, so a super_admin connected to a
+  // specific enterprise sees only its spaces (not every tenant's).
+  const { tenantId } = getCurrentEnterprise()
+  const scope = tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : ''
+  return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`)
+}
 
 export const listPosts = () =>
   payloadFetch<PayloadList<any>>('/api/posts?limit=20&depth=1&sort=-publishedAt')

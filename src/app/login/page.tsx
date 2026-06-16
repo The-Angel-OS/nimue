@@ -51,7 +51,7 @@ export default function LoginPage() {
     try {
       const user = await login(email.trim(), password)
       setMe(user)
-      router.push('/spaces')
+      router.push('/portals')
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Login failed')
     } finally {
@@ -84,8 +84,8 @@ export default function LoginPage() {
               <div style={{ marginTop: 2, fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>{me.roles.join(' · ')}</div>
             )}
           </div>
-          <Link href="/spaces" style={{ textAlign: 'center', padding: '0.8rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-amber)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.2em', textDecoration: 'none' }}>
-            ENTER ▸ SPACES
+          <Link href="/portals" style={{ textAlign: 'center', padding: '0.8rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-amber)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.2em', textDecoration: 'none' }}>
+            ENTER ▸ MY PORTALS
           </Link>
         </div>
       ) : (

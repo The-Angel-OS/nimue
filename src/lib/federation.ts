@@ -8,7 +8,7 @@
  * to browse; auth happens after you pick where to sign in.
  */
 
-import { ENTERPRISES, type Enterprise } from './enterprise'
+import { ENTERPRISES, apexOf, type Enterprise } from './enterprise'
 
 export interface DiscoveredEnterprise extends Enterprise {
   logo?: string | null
@@ -30,18 +30,6 @@ function isUnreachable(host: string): boolean {
   )
 }
 
-// Registrable apex of an entry node, e.g. platform.spacesangels.com → spacesangels.com.
-function nodeApex(node: Enterprise): string {
-  if (node.cookieDomain) return node.cookieDomain.replace(/^\./, '')
-  try {
-    const host = new URL(node.baseUrl).host
-    const parts = host.split('.')
-    return parts.length > 2 ? parts.slice(-2).join('.') : host
-  } catch {
-    return ''
-  }
-}
-
 // Resolve a tenant to a reachable host. Prefer a real published domain; if the
 // only addresses are local-dev (.local / IPs), remap to <slug>.<node apex>, which
 // the platform serves via wildcard subdomains. Returns null if nothing resolves.
@@ -49,14 +37,24 @@ function resolveHost(t: any, node: Enterprise): string | null {
   const candidates = [t?.domain, ...(Array.isArray(t?.domains) ? t.domains : [])]
     .filter((d: unknown): d is string => typeof d === 'string' && d.length > 0)
     .map((d) => d.replace(/^https?:\/\//, '').replace(/\/$/, ''))
-  const reachable = candidates.find((d) => !isUnreachable(d))
-  if (reachable) return reachable
-  const apex = nodeApex(node)
-  if (t?.slug && apex) return `${t.slug}.${apex}`
-  return null
+  const apex = apexOf(node)
+  let host = candidates.find((d) => !isUnreachable(d)) ?? null
+  if (!host && t?.slug && apex) host = `${t.slug}.${apex}`
+  if (!host) return null
+  // The root portal often advertises the apex or a `www.` alias, which can have a
+  // misconfigured auth redirect. Route it through the known entry-node host.
+  if (apex && (host === apex || host === `www.${apex}`)) {
+    try {
+      host = new URL(node.baseUrl).host
+    } catch {
+      /* keep host */
+    }
+  }
+  return host
 }
 
-function toEnterprise(t: any, node: Enterprise): DiscoveredEnterprise | null {
+/** Map a tenant doc → a talk-able Enterprise, relative to the node it came from. */
+export function mapTenantToEnterprise(t: any, node: Enterprise): DiscoveredEnterprise | null {
   const host = resolveHost(t, node)
   if (!host) return null
   const b = t?.branding ?? {}
@@ -67,6 +65,7 @@ function toEnterprise(t: any, node: Enterprise): DiscoveredEnterprise | null {
     tagline: b.tagline ?? node.name,
     logo: b.logo ?? null,
     primaryColor: b.primaryColor ?? null,
+    tenantId: t?.id,
     via: node.name,
   }
 }
@@ -85,7 +84,7 @@ export async function discoverEnterprises(signal?: AbortSignal): Promise<Discove
         const docs: any[] = data?.docs ?? []
         return docs
           .filter((t) => (t?.status ? t.status === 'active' : true))
-          .map((t) => toEnterprise(t, node))
+          .map((t) => mapTenantToEnterprise(t, node))
           .filter((e): e is DiscoveredEnterprise => Boolean(e))
       } catch {
         return [] as DiscoveredEnterprise[]

@@ -30,12 +30,20 @@ export default function SpacesPage() {
       {railTop}
 
       <header style={{ marginBottom: '1.25rem' }}>
-        <Link
-          href="/"
-          style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}
-        >
-          ‹ BRIDGE
-        </Link>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Link
+            href="/"
+            style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}
+          >
+            ‹ BRIDGE
+          </Link>
+          <Link
+            href="/portals"
+            style={{ fontSize: '0.6rem', letterSpacing: '0.18em', color: 'var(--lcars-green)', textDecoration: 'none' }}
+          >
+            ⇄ SWITCH PORTAL
+          </Link>
+        </div>
         <h1
           style={{
             marginTop: 6,

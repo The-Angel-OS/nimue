@@ -19,6 +19,12 @@ export interface Enterprise {
   cookieDomain?: string
   /** Tagline / short description */
   tagline?: string
+  /**
+   * Tenant id on the backend, when this enterprise is a specific federation
+   * tenant (vs. a whole node). Used to scope reads (e.g. spaces) to THIS
+   * enterprise only — important for super_admins who would otherwise see all.
+   */
+  tenantId?: string | number
 }
 
 // Default federation entry points. One of these should always answer; on login
@@ -53,4 +59,20 @@ export const ENTERPRISE_STORAGE_KEY = 'nimue.enterprise'
 export function getEnterpriseById(id: string | null | undefined): Enterprise {
   if (!id) return ENTERPRISES.find((e) => e.id === DEFAULT_ENTERPRISE_ID)!
   return ENTERPRISES.find((e) => e.id === id) ?? ENTERPRISES.find((e) => e.id === DEFAULT_ENTERPRISE_ID)!
+}
+
+/**
+ * Registrable apex of an enterprise, e.g. grace-chapel.spacesangels.com →
+ * spacesangels.com. Auth tokens are keyed by apex so one login roams every
+ * portal subdomain of the same node (cross-subdomain SSO, mobile-style).
+ */
+export function apexOf(ent: Enterprise): string {
+  if (ent.cookieDomain) return ent.cookieDomain.replace(/^\./, '')
+  try {
+    const host = new URL(ent.baseUrl).host
+    const parts = host.split('.')
+    return parts.length > 2 ? parts.slice(-2).join('.') : host
+  } catch {
+    return ent.id
+  }
 }
