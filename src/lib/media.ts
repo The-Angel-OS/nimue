@@ -18,8 +18,17 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   form.append('file', blob, filename)
   form.append('alt', alt) // Angel OS Media requires alt text
   const res = await apiFetch('/api/media', { method: 'POST', body: form })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error((body?.message as string) || `Upload failed (HTTP ${res.status})`)
+  const raw = await res.text()
+  let body: any = {}
+  try {
+    body = JSON.parse(raw)
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok) {
+    const detail = body?.errors?.[0]?.message || body?.message || raw.slice(0, 140)
+    throw new Error(`Upload failed (${res.status}): ${detail || 'no detail'}`)
+  }
   const doc = body?.doc ?? body
   const mediaId = doc?.id
   const url: string | undefined = doc?.url

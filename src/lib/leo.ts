@@ -8,7 +8,33 @@
  * a "thinking… → full reply" UX and unlocks photo inventory.
  */
 
-import { apiFetch } from './payload-client'
+import { apiFetch, getCurrentEnterprise } from './payload-client'
+
+export interface LeoChannel {
+  spaceId: string
+  channelSlug: string
+}
+
+/**
+ * Resolve the user↔LEO DM channel on the active enterprise — the SAME channel
+ * the web client uses. Sending LEO messages with this space+channel means Nimue's
+ * conversations persist to the "Direct Messages" space and mirror onto the AI Bus,
+ * so they're observable in Spaces with no Nimue-specific distinction.
+ */
+export async function resolveLeoChannel(): Promise<LeoChannel | null> {
+  const ent = getCurrentEnterprise()
+  const res = await apiFetch('/api/dm/find-or-create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetUserId: 'leo', ...(ent.tenantId != null ? { tenantId: ent.tenantId } : {}) }),
+  })
+  if (!res.ok) return null
+  const data = await res.json().catch(() => null)
+  const slug = data?.channel?.slug
+  const spaceId = data?.dmSpaceId
+  if (!slug || spaceId == null) return null
+  return { spaceId: String(spaceId), channelSlug: String(slug) }
+}
 
 export interface LeoImage {
   url: string
@@ -78,7 +104,7 @@ function parseSSE(raw: string): LeoReply {
 
 export async function askLeo(
   message: string,
-  opts?: { conversationId?: string; images?: LeoImage[] },
+  opts?: { conversationId?: string; images?: LeoImage[]; spaceId?: string; channelSlug?: string },
 ): Promise<LeoReply> {
   const res = await apiFetch('/api/leo/stream', {
     method: 'POST',
@@ -87,6 +113,8 @@ export async function askLeo(
       message,
       ...(opts?.conversationId ? { conversationId: opts.conversationId } : {}),
       ...(opts?.images && opts.images.length ? { images: opts.images } : {}),
+      ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
+      ...(opts?.channelSlug ? { channelSlug: opts.channelSlug } : {}),
     }),
   })
   const raw = await res.text()

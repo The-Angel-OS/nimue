@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { askLeo, type LeoImage } from '@/lib/leo'
+import { askLeo, resolveLeoChannel, type LeoImage, type LeoChannel } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
@@ -55,11 +55,18 @@ export default function LeoPage() {
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
   const convRef = useRef<string | undefined>(undefined)
+  const channelRef = useRef<LeoChannel | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setEntName(getCurrentEnterprise().name)
-    hydrateToken().then(() => setAuthed(isAuthed()))
+    hydrateToken().then(async () => {
+      const ok = isAuthed()
+      setAuthed(ok)
+      // Resolve the shared LEO DM channel so messages land in the Direct Messages
+      // space (observable in Spaces) — same channel as the web client.
+      if (ok) channelRef.current = await resolveLeoChannel().catch(() => null)
+    })
   }, [])
 
   useEffect(() => {
@@ -107,7 +114,12 @@ export default function LeoPage() {
       setStatus(images.length ? 'LEO is looking…' : null)
       const prompt =
         text || (images.length ? 'Take an inventory of the items in these photos.' : '')
-      const reply = await askLeo(prompt, { conversationId: convRef.current, images })
+      const reply = await askLeo(prompt, {
+        conversationId: convRef.current,
+        images,
+        spaceId: channelRef.current?.spaceId,
+        channelSlug: channelRef.current?.channelSlug,
+      })
       convRef.current = reply.conversationId ?? convRef.current
       setMsgs((m) => [...m, { id: `l${m.length}`, role: 'leo', text: reply.text || '…', images: reply.images }])
     } catch (e) {
@@ -126,7 +138,7 @@ export default function LeoPage() {
   }
 
   return (
-    <main style={{ height: '100dvh', display: 'flex', flexDirection: 'column', paddingTop: '2.2rem' }}>
+    <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(2.2rem + env(safe-area-inset-top))' }}>
       {railTop}
 
       <header style={{ padding: '0 1rem 0.6rem' }}>
