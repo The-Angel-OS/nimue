@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { login, getMe, hydrateToken, type AuthUser } from '@/lib/auth'
+import { startGoogleLogin } from '@/lib/oauth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 
 const railTop = (
@@ -59,6 +60,20 @@ export default function LoginPage() {
     }
   }
 
+  async function onGoogle() {
+    setBusy(true)
+    setErr(null)
+    try {
+      await startGoogleLogin()
+      setMe(await getMe().catch(() => null))
+      router.push('/portals')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Google sign-in failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <main style={{ minHeight: '100dvh', padding: '2.5rem 1.1rem 2rem', display: 'flex', flexDirection: 'column' }}>
       {railTop}
@@ -109,6 +124,36 @@ export default function LoginPage() {
             }}
           >
             {busy ? 'AUTHORIZING…' : 'AUTHORIZE'}
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0.25rem 0' }}>
+            <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
+            <span style={{ fontSize: '0.55rem', letterSpacing: '0.2em', color: 'var(--lcars-text-muted)' }}>OR</span>
+            <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
+          </div>
+
+          <button
+            type="button"
+            onClick={onGoogle}
+            disabled={busy}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              padding: '0.8rem',
+              borderRadius: 999,
+              border: '1px solid rgba(153,204,255,0.3)',
+              background: 'rgba(17,17,34,0.6)',
+              color: '#e8ecff',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              cursor: busy ? 'wait' : 'pointer',
+            }}
+          >
+            <span style={{ fontSize: '0.95rem' }} aria-hidden>G</span>
+            CONTINUE WITH GOOGLE
           </button>
         </form>
       )}
