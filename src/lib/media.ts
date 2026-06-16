@@ -15,50 +15,20 @@ export interface UploadedMedia {
   url: string
 }
 
-interface Part {
-  name: string
-  value: string | Uint8Array
-  filename?: string
-  contentType?: string
-}
-
-function buildMultipart(parts: Part[]): { body: Blob; contentType: string } {
-  const boundary = `----nimue${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
-  const enc = new TextEncoder()
-  const chunks: Array<Uint8Array> = []
-  for (const p of parts) {
-    let head = `--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"`
-    if (p.filename) head += `; filename="${p.filename}"`
-    head += '\r\n'
-    if (p.contentType) head += `Content-Type: ${p.contentType}\r\n`
-    head += '\r\n'
-    chunks.push(enc.encode(head))
-    chunks.push(typeof p.value === 'string' ? enc.encode(p.value) : p.value)
-    chunks.push(enc.encode('\r\n'))
-  }
-  chunks.push(enc.encode(`--${boundary}--\r\n`))
-  return { body: new Blob(chunks as BlobPart[]), contentType: `multipart/form-data; boundary=${boundary}` }
-}
-
-/** POST a single blob to /api/media (manual multipart). Returns media id + URL. */
+/** POST a single blob to /api/media (native multipart FormData). Returns id + URL. */
 export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg'): Promise<UploadedMedia> {
-  const fileBytes = new Uint8Array(await blob.arrayBuffer())
-  if (fileBytes.length === 0) {
+  if (blob.size === 0) {
     throw new Error('Photo could not be read (empty). Try the camera, or re-pick from the gallery.')
   }
   const tenantId = getCurrentEnterprise().tenantId
 
-  const { body, contentType } = buildMultipart([
-    { name: 'file', filename, contentType: blob.type || 'image/jpeg', value: fileBytes },
-    { name: 'alt', value: alt },
-    ...(tenantId != null ? [{ name: 'tenant', value: String(tenantId) } as Part] : []),
-  ])
+  const form = new FormData()
+  form.append('file', blob, filename)
+  form.append('alt', alt) // Angel OS Media requires alt text
+  if (tenantId != null) form.append('tenant', String(tenantId)) // bearer auth → no auto-tenant
 
-  const res = await apiFetch('/api/media', {
-    method: 'POST',
-    headers: { 'Content-Type': contentType },
-    body,
-  })
+  // No Content-Type header: the browser sets multipart/form-data + boundary.
+  const res = await apiFetch('/api/media', { method: 'POST', body: form })
   const raw = await res.text()
   let parsed: any = {}
   try {
