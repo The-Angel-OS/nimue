@@ -1,35 +1,103 @@
 /**
- * leo.ts — talk to LEO, the constitutional AI guardian, on the active enterprise.
+ * leo.ts — talk to LEO with vision (images in) and rich replies (images out).
  *
- * Uses the non-streaming /api/leo batch endpoint (single request/response). On
- * native this is the reliable path: CapacitorHttp buffers responses, so true
- * token-by-token SSE (/api/leo/stream) doesn't tick incrementally through the
- * native HTTP layer. Tenant context comes from the subdomain we're talking to.
+ * Uses /api/leo/stream because it's the only endpoint that accepts image inputs
+ * (multimodal vision) AND emits generated images. On native, CapacitorHttp
+ * buffers the SSE response — we don't get token-by-token, but we DO get the full
+ * event stream, which we parse for the final text + any images. Good enough for
+ * a "thinking… → full reply" UX and unlocks photo inventory.
  */
 
 import { apiFetch } from './payload-client'
 
-export interface LeoReply {
-  text: string
-  agentName?: string
-  conversationId?: string
-  messageId?: number | string
+export interface LeoImage {
+  url: string
+  alt?: string
+  mediaId?: number | string
 }
 
-export async function askLeo(message: string, conversationId?: string): Promise<LeoReply> {
-  const res = await apiFetch('/api/leo', {
+export interface LeoReply {
+  text: string
+  images: LeoImage[]
+  conversationId?: string
+}
+
+// Pull markdown / bare image URLs out of LEO's text so they render inline too.
+const IMG_RE = /!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)]+\.(?:png|jpe?g|gif|webp|svg)(?:\?[^\s)]*)?)/gi
+
+function extractImagesFromText(text: string): LeoImage[] {
+  const out: LeoImage[] = []
+  let m: RegExpExecArray | null
+  while ((m = IMG_RE.exec(text)) !== null) {
+    const url = m[1] || m[2]
+    if (url) out.push({ url })
+  }
+  return out
+}
+
+function dedupeImages(imgs: LeoImage[]): LeoImage[] {
+  const seen = new Set<string>()
+  return imgs.filter((i) => (i.url && !seen.has(i.url) ? (seen.add(i.url), true) : false))
+}
+
+// Parse a fully-buffered SSE body into the final reply.
+function parseSSE(raw: string): LeoReply {
+  let deltaText = ''
+  let doneText = ''
+  let conversationId: string | undefined
+  const images: LeoImage[] = []
+  let event = ''
+
+  for (const line of raw.split('\n')) {
+    if (line.startsWith('event:')) {
+      event = line.slice(6).trim()
+    } else if (line.startsWith('data:')) {
+      try {
+        const data = JSON.parse(line.slice(5).trim()) as Record<string, unknown>
+        if (event === 'start' && typeof data.conversationId === 'string') {
+          conversationId = data.conversationId
+        } else if (event === 'delta' && typeof data.text === 'string') {
+          deltaText += data.text
+        } else if ((event === 'images' || event === 'done') && Array.isArray(data.images)) {
+          for (const im of data.images as LeoImage[]) if (im?.url) images.push(im)
+        }
+        if (event === 'done' && typeof data.text === 'string') doneText = data.text
+      } catch {
+        /* non-JSON keep-alive or partial line */
+      }
+    }
+  }
+
+  const text = doneText || deltaText
+  return {
+    text,
+    images: dedupeImages([...images, ...extractImagesFromText(text)]),
+    conversationId,
+  }
+}
+
+export async function askLeo(
+  message: string,
+  opts?: { conversationId?: string; images?: LeoImage[] },
+): Promise<LeoReply> {
+  const res = await apiFetch('/api/leo/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, ...(conversationId ? { conversationId } : {}) }),
+    body: JSON.stringify({
+      message,
+      ...(opts?.conversationId ? { conversationId: opts.conversationId } : {}),
+      ...(opts?.images && opts.images.length ? { images: opts.images } : {}),
+    }),
   })
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  const raw = await res.text()
   if (!res.ok) {
-    throw new Error((data?.message as string) || `LEO is unavailable (HTTP ${res.status})`)
+    let msg = `LEO is unavailable (HTTP ${res.status})`
+    try {
+      msg = (JSON.parse(raw)?.message as string) || msg
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg)
   }
-  return {
-    text: typeof data.text === 'string' ? data.text : '',
-    agentName: typeof data.agentName === 'string' ? data.agentName : 'LEO',
-    conversationId: typeof data.conversationId === 'string' ? data.conversationId : undefined,
-    messageId: data.messageId as number | string | undefined,
-  }
+  return parseSSE(raw)
 }

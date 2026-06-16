@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { askLeo } from '@/lib/leo'
+import { askLeo, type LeoImage } from '@/lib/leo'
+import { uploadMedia, pickPhotos } from '@/lib/media'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 
@@ -10,6 +11,12 @@ interface ChatMsg {
   id: string
   role: 'user' | 'leo'
   text: string
+  images?: LeoImage[]
+}
+
+interface Pending {
+  blob: Blob
+  preview: string
 }
 
 const railTop = (
@@ -21,13 +28,32 @@ const railTop = (
   </div>
 )
 
+function ImageGrid({ images }: { images: LeoImage[] }) {
+  if (!images.length) return null
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '1fr 1fr', gap: 6, marginTop: 8 }}>
+      {images.map((im, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={`${im.url}-${i}`}
+          src={im.url}
+          alt={im.alt || 'image'}
+          style={{ width: '100%', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', objectFit: 'cover', maxHeight: 260 }}
+        />
+      ))}
+    </div>
+  )
+}
+
 export default function LeoPage() {
   const [entName, setEntName] = useState('—')
   const [authed, setAuthed] = useState(true)
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending[]>([])
   const convRef = useRef<string | undefined>(undefined)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -40,22 +66,55 @@ export default function LeoPage() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs, busy])
 
+  async function attach(source: 'camera' | 'photos') {
+    setErr(null)
+    try {
+      const blobs = await pickPhotos(source)
+      setPending((p) => [...p, ...blobs.map((b) => ({ blob: b, preview: URL.createObjectURL(b) }))])
+    } catch (e) {
+      // user cancel is common — only surface real errors
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/cancel/i.test(msg)) setErr(msg)
+    }
+  }
+
   async function send() {
     const text = input.trim()
-    if (!text || busy) return
+    if ((!text && pending.length === 0) || busy) return
     setErr(null)
     setInput('')
-    const userMsg: ChatMsg = { id: `u${msgs.length}`, role: 'user', text }
-    setMsgs((m) => [...m, userMsg])
+    const shots = pending
+    setPending([])
     setBusy(true)
+
     try {
-      const reply = await askLeo(text, convRef.current)
+      // 1. Upload any attached photos → public URLs for LEO vision.
+      const images: LeoImage[] = []
+      if (shots.length) {
+        setStatus(`Uploading ${shots.length} photo${shots.length === 1 ? '' : 's'}…`)
+        for (let i = 0; i < shots.length; i++) {
+          const up = await uploadMedia(shots[i].blob, `LEO photo ${i + 1}`, `leo-${i + 1}.jpg`)
+          images.push({ url: up.url, mediaId: up.mediaId, alt: `photo ${i + 1}` })
+        }
+      }
+
+      // Echo the user turn (with thumbnails).
+      setMsgs((m) => [
+        ...m,
+        { id: `u${m.length}`, role: 'user', text: text || '(photos)', images: images.length ? images : undefined },
+      ])
+
+      setStatus(images.length ? 'LEO is looking…' : null)
+      const prompt =
+        text || (images.length ? 'Take an inventory of the items in these photos.' : '')
+      const reply = await askLeo(prompt, { conversationId: convRef.current, images })
       convRef.current = reply.conversationId ?? convRef.current
-      setMsgs((m) => [...m, { id: `l${m.length}`, role: 'leo', text: reply.text || '…' }])
+      setMsgs((m) => [...m, { id: `l${m.length}`, role: 'leo', text: reply.text || '…', images: reply.images }])
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'LEO error')
     } finally {
       setBusy(false)
+      setStatus(null)
     }
   }
 
@@ -96,8 +155,9 @@ export default function LeoPage() {
           <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {msgs.length === 0 && (
               <p style={{ fontSize: '0.72rem', lineHeight: 1.6, color: 'var(--lcars-text-muted)', marginTop: '1rem' }}>
-                LEO is your constitutional guardian for <span style={{ color: 'var(--lcars-amber)' }}>{entName}</span>. Ask about
-                spaces, bookings, products, or anything happening in this portal.
+                LEO is your constitutional guardian for <span style={{ color: 'var(--lcars-amber)' }}>{entName}</span>. Ask anything —
+                or tap <span style={{ color: 'var(--lcars-green)' }}>＋</span> to attach photos and say
+                <span style={{ color: '#cdd6f4' }}> &ldquo;inventory these items.&rdquo;</span>
               </p>
             )}
             {msgs.map((m) => {
@@ -106,7 +166,7 @@ export default function LeoPage() {
                 <div key={m.id} style={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
                   <div
                     style={{
-                      maxWidth: '82%',
+                      maxWidth: '85%',
                       padding: '0.6rem 0.85rem',
                       borderRadius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
                       background: isUser ? 'var(--lcars-blue-deep)' : 'rgba(245,166,35,0.12)',
@@ -119,26 +179,67 @@ export default function LeoPage() {
                     }}
                   >
                     {m.text}
+                    {m.images && <ImageGrid images={m.images} />}
                   </div>
                 </div>
               )
             })}
-            {busy && (
+            {(busy || status) && (
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                 <div style={{ padding: '0.6rem 0.85rem', borderRadius: '14px 14px 14px 4px', background: 'rgba(245,166,35,0.08)', border: '1px solid rgba(245,166,35,0.2)', color: 'var(--lcars-amber)', fontSize: '0.75rem', letterSpacing: '0.1em' }}>
-                  LEO is thinking…
+                  {status || 'LEO is thinking…'}
                 </div>
               </div>
             )}
             {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, padding: '0.6rem 0.8rem', paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(245,166,35,0.12)', background: 'rgba(10,10,20,0.9)' }}>
+          {/* Pending attachments tray */}
+          {pending.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0.5rem 0.8rem', borderTop: '1px solid rgba(34,204,136,0.15)' }}>
+              {pending.map((p, i) => (
+                <div key={i} style={{ position: 'relative', flexShrink: 0 }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.preview} alt="" style={{ width: 56, height: 56, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--lcars-green)' }} />
+                  <button
+                    type="button"
+                    onClick={() => setPending((pp) => pp.filter((_, j) => j !== i))}
+                    style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', border: 'none', background: 'var(--lcars-red)', color: '#fff', fontSize: 11, lineHeight: '18px', cursor: 'pointer' }}
+                    aria-label="Remove"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '0.6rem 0.8rem', paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(245,166,35,0.12)', background: 'rgba(10,10,20,0.9)' }}>
+            <button
+              type="button"
+              onClick={() => attach('camera')}
+              onContextMenu={(e) => { e.preventDefault(); attach('photos') }}
+              disabled={busy}
+              title="Tap: camera · long-press: gallery"
+              style={{ width: 44, height: 44, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--lcars-green)', background: 'transparent', color: 'var(--lcars-green)', fontSize: '1.3rem', cursor: busy ? 'wait' : 'pointer' }}
+              aria-label="Attach photos"
+            >
+              ＋
+            </button>
+            <button
+              type="button"
+              onClick={() => attach('photos')}
+              disabled={busy}
+              style={{ width: 44, height: 44, flexShrink: 0, borderRadius: '50%', border: '1px solid rgba(153,204,255,0.4)', background: 'transparent', color: 'var(--lcars-blue)', fontSize: '1.05rem', cursor: busy ? 'wait' : 'pointer' }}
+              aria-label="Pick from gallery"
+            >
+              🖼
+            </button>
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKey}
-              placeholder="Message LEO…"
+              placeholder={pending.length ? 'Add a note (optional)…' : 'Message LEO…'}
               style={{
                 flex: 1,
                 padding: '0.7rem 1rem',
@@ -149,17 +250,20 @@ export default function LeoPage() {
                 fontSize: '0.88rem',
                 fontFamily: 'inherit',
                 outline: 'none',
+                minWidth: 0,
               }}
             />
             <button
               type="button"
               onClick={send}
-              disabled={busy || !input.trim()}
+              disabled={busy || (!input.trim() && pending.length === 0)}
               style={{
-                width: 52,
+                width: 48,
+                height: 44,
+                flexShrink: 0,
                 borderRadius: 999,
                 border: 'none',
-                background: busy || !input.trim() ? 'rgba(245,166,35,0.35)' : 'var(--lcars-amber)',
+                background: busy || (!input.trim() && pending.length === 0) ? 'rgba(245,166,35,0.35)' : 'var(--lcars-amber)',
                 color: '#0a0a14',
                 fontSize: '1.1rem',
                 fontWeight: 700,
