@@ -13,7 +13,14 @@
  * payloadFetch so the Library reads offline once visited (Audible-like).
  */
 
-import { payloadFetch } from './payload-client'
+import { payloadFetch, getCurrentEnterprise } from './payload-client'
+import { activeTenantSlug } from './enterprise'
+
+/** ?tenant=<slug> for the active enterprise, so the backend scopes Works. */
+function tenantParam(): string {
+  const slug = activeTenantSlug(getCurrentEnterprise())
+  return slug ? `?tenant=${encodeURIComponent(slug)}` : ''
+}
 
 export interface WorkSummary {
   id: string
@@ -27,6 +34,8 @@ export interface WorkSummary {
   cover: string | null
   unitCount: number
   canonicalOrigin: string | null
+  /** Canonical editable home endeavor (tenant slug). */
+  home?: string
 }
 
 export interface WorkDoc {
@@ -66,11 +75,13 @@ export interface WorkDetail extends WorkSummary {
 }
 
 export async function listWorks(): Promise<{ works: WorkSummary[]; source: string; error?: string }> {
-  const r = await payloadFetch<{ ok: boolean; works: WorkSummary[] }>('/api/works-ops/list')
+  const r = await payloadFetch<{ ok: boolean; works: WorkSummary[] }>(`/api/works-ops/list${tenantParam()}`)
   return { works: (r.data as any)?.works ?? [], source: r.source, error: r.error }
 }
 
 export async function getWork(soul: string): Promise<{ work: WorkDetail | null; source: string; error?: string }> {
-  const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}`)
+  const slug = activeTenantSlug(getCurrentEnterprise())
+  const tenantQ = slug ? `&tenant=${encodeURIComponent(slug)}` : ''
+  const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}${tenantQ}`)
   return { work: (r.data as any) ?? null, source: r.source, error: r.error }
 }

@@ -25,6 +25,12 @@ export interface Enterprise {
    * enterprise only — important for super_admins who would otherwise see all.
    */
   tenantId?: string | number
+  /**
+   * Tenant SLUG this enterprise acts as. Discovered enterprises use the slug as
+   * their `id`; the default NODE entries set this explicitly (the federation
+   * node's tenant is `kendev`, not `federation`). Used to scope Works.
+   */
+  tenantSlug?: string
 }
 
 // Default federation entry points. One of these should always answer; on login
@@ -37,6 +43,7 @@ export const ENTERPRISES: Enterprise[] = [
     baseUrl: 'https://platform.spacesangels.com',
     cookieDomain: '.spacesangels.com',
     tagline: 'Angel OS platform node',
+    tenantSlug: 'platform',
   },
   {
     id: 'federation',
@@ -44,6 +51,7 @@ export const ENTERPRISES: Enterprise[] = [
     baseUrl: 'https://federation.kendev.co',
     cookieDomain: '.kendev.co',
     tagline: 'Federation node',
+    tenantSlug: 'kendev',
   },
   {
     id: 'local',
@@ -55,6 +63,17 @@ export const ENTERPRISES: Enterprise[] = [
 
 export const DEFAULT_ENTERPRISE_ID = 'platform'
 export const ENTERPRISE_STORAGE_KEY = 'nimue.enterprise'
+
+/**
+ * The tenant SLUG the given enterprise acts as (for Works scoping), or null.
+ * Discovered enterprises store the slug as `id` (and set tenantId); the default
+ * node entries declare `tenantSlug` explicitly. Null ⇒ unscoped (whole node).
+ */
+export function activeTenantSlug(ent: Enterprise): string | null {
+  if (ent.tenantSlug) return ent.tenantSlug
+  if (ent.tenantId != null) return ent.id
+  return null
+}
 
 export function getEnterpriseById(id: string | null | undefined): Enterprise {
   if (!id) return ENTERPRISES.find((e) => e.id === DEFAULT_ENTERPRISE_ID)!
