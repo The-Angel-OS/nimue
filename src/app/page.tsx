@@ -126,6 +126,25 @@ export default function BridgePage() {
 
       <nav style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 8, width: 'min(82vw, 320px)' }}>
         <Link
+          href="/leo"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '0.7rem 1.2rem',
+            borderRadius: '0 999px 999px 0',
+            background: 'var(--lcars-amber)',
+            color: '#0a0a14',
+            fontSize: '0.72rem',
+            fontWeight: 700,
+            letterSpacing: '0.18em',
+            textDecoration: 'none',
+          }}
+        >
+          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+          TALK TO LEO
+        </Link>
+        <Link
           href="/enterprises"
           style={{
             display: 'flex',
