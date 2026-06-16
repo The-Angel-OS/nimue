@@ -49,12 +49,16 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   if (blob.size === 0) {
     throw new Error('Photo could not be read (empty). Try the camera, or re-pick from the gallery.')
   }
-  const tenantId = await resolveTenantId()
+  const tenantId = await resolveTenantId().catch(() => undefined)
+  const altText = alt && alt.trim() ? alt : 'photo'
 
   const form = new FormData()
   form.append('file', blob, filename)
-  form.append('alt', alt && alt.trim() ? alt : 'photo') // Media requires non-empty alt
-  if (tenantId != null) form.append('tenant', String(tenantId)) // bearer auth → no auto-tenant
+  // Send fields BOTH ways: individual fields AND Payload's canonical `_payload`
+  // JSON (Payload 3's upload handler reads document fields from _payload).
+  form.append('alt', altText)
+  if (tenantId != null) form.append('tenant', String(tenantId))
+  form.append('_payload', JSON.stringify({ alt: altText, ...(tenantId != null ? { tenant: tenantId } : {}) }))
 
   // No Content-Type header: the browser sets multipart/form-data + boundary.
   const res = await apiFetch('/api/media', { method: 'POST', body: form })
@@ -66,8 +70,8 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
     /* non-JSON */
   }
   if (!res.ok) {
-    const detail = parsed?.errors?.[0]?.message || parsed?.message || raw.slice(0, 160)
-    throw new Error(`Upload failed (${res.status}): ${detail || 'no detail'}`)
+    const detail = parsed?.errors?.[0]?.message || parsed?.message || raw.slice(0, 140)
+    throw new Error(`Upload ${res.status} [tenant=${tenantId ?? 'UNRESOLVED'} size=${blob.size}]: ${detail || 'no detail'}`)
   }
   const doc = parsed?.doc ?? parsed
   const mediaId = doc?.id
