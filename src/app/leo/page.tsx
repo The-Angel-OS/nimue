@@ -303,6 +303,12 @@ export default function LeoPage() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKey}
               placeholder={pending.length ? 'Add a note (optional)…' : 'Message LEO…'}
+              type="text"
+              inputMode="text"
+              autoCapitalize="sentences"
+              autoCorrect="on"
+              spellCheck
+              enterKeyHint="send"
               style={{
                 flex: 1,
                 padding: '0.7rem 1rem',
