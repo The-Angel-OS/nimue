@@ -43,6 +43,9 @@ function buildMultipart(parts: Part[]): { body: Blob; contentType: string } {
 /** POST a single blob to /api/media (manual multipart). Returns media id + URL. */
 export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg'): Promise<UploadedMedia> {
   const fileBytes = new Uint8Array(await blob.arrayBuffer())
+  if (fileBytes.length === 0) {
+    throw new Error('Photo could not be read (empty). Try the camera, or re-pick from the gallery.')
+  }
   const tenantId = getCurrentEnterprise().tenantId
 
   const { body, contentType } = buildMultipart([
