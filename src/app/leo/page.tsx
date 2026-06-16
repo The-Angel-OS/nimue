@@ -6,6 +6,7 @@ import { askLeo, resolveLeoChannel, loadHistory, type LeoImage, type LeoChannel,
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
+import { MsgImages } from '@/components/MsgImage'
 
 interface ChatMsg {
   id: string
@@ -27,23 +28,6 @@ const railTop = (
     <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-blue-deep)' }} />
   </div>
 )
-
-function ImageGrid({ images }: { images: LeoImage[] }) {
-  if (!images.length) return null
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '1fr 1fr', gap: 6, marginTop: 8 }}>
-      {images.map((im, i) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={`${im.url}-${i}`}
-          src={im.url}
-          alt={im.alt || 'image'}
-          style={{ width: '100%', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', objectFit: 'cover', maxHeight: 260 }}
-        />
-      ))}
-    </div>
-  )
-}
 
 export default function LeoPage() {
   const [entName, setEntName] = useState('—')
@@ -258,7 +242,7 @@ export default function LeoPage() {
                     }}
                   >
                     {m.text}
-                    {m.images && <ImageGrid images={m.images} />}
+                    {m.images && <MsgImages images={m.images} />}
                   </div>
                 </div>
               )

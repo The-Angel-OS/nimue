@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, type ChannelMsg } from '@/lib/channels'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { getMe } from '@/lib/auth'
-import { type LeoImage } from '@/lib/leo'
+import { MsgImages } from '@/components/MsgImage'
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
@@ -16,18 +16,6 @@ const railTop = (
     <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-amber)' }} />
   </div>
 )
-
-function ImageGrid({ images }: { images: LeoImage[] }) {
-  if (!images.length) return null
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '1fr 1fr', gap: 6, marginTop: 8 }}>
-      {images.map((im, i) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img key={`${im.url}-${i}`} src={im.url} alt={im.alt || 'image'} style={{ width: '100%', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', objectFit: 'cover', maxHeight: 240 }} />
-      ))}
-    </div>
-  )
-}
 
 function ChatInner() {
   const sp = useSearchParams()
@@ -218,7 +206,7 @@ function ChatInner() {
                 )}
                 <div style={{ padding: '0.55rem 0.8rem', borderRadius: isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px', background: accent, border: m.isAgent ? '1px solid rgba(245,166,35,0.25)' : 'none', color: isMe ? '#0a0a14' : m.isAgent ? '#f3e6cf' : '#e8ecff', fontSize: '0.85rem', lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                   {m.text}
-                  {m.images.length > 0 && <ImageGrid images={m.images} />}
+                  {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
               </div>
             </div>
