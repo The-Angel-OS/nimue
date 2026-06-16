@@ -7,6 +7,7 @@ import { loadChannelHistory, sendChannelMessage, type ChannelMsg } from '@/lib/c
 import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { getMe } from '@/lib/auth'
+import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
 
 const railTop = (
@@ -109,6 +110,7 @@ function ChatInner() {
 
   useEffect(() => {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
+    ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
     if (!spaceId || !channelSlug) return
     loadChannelHistory(spaceId, channelSlug)
       .then((page) => {
@@ -133,8 +135,12 @@ function ChatInner() {
         const el = scrollRef.current
         const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 80 : true
         const before = msgsRef.current.length
+        const knownIds = new Set(msgsRef.current.map((m) => m.id))
         if (merge(page.messages)) {
           pollDelayRef.current = POLL_MIN // activity → stay snappy
+          // Backgrounded? notify about genuinely-new messages from others.
+          const fresh = page.messages.filter((m) => !knownIds.has(m.id) && m.authorId !== meRef.current)
+          if (fresh.length) void notifyMessages(fresh, channelName)
           if (atBottom) scrollToBottom()
           else setNewCount((n) => n + Math.max(0, msgsRef.current.length - before)) // jump pill
         } else {
