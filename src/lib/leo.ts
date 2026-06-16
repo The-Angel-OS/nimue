@@ -102,6 +102,89 @@ function parseSSE(raw: string): LeoReply {
   }
 }
 
+// ── Persistent history ───────────────────────────────────────────────────────
+
+export interface LeoHistoryMsg {
+  id: string
+  role: 'user' | 'leo'
+  text: string
+  images: LeoImage[]
+  createdAt: string
+}
+
+export interface HistoryPage {
+  messages: LeoHistoryMsg[] // chronological (oldest → newest)
+  hasMore: boolean
+  oldestCreatedAt?: string
+}
+
+function extractText(content: unknown): string {
+  if (!content) return ''
+  if (typeof content === 'string') return content
+  if (typeof content !== 'object') return String(content)
+  const o = content as Record<string, unknown>
+  if (typeof o.text === 'string') return o.text
+  if (typeof o.content === 'string') return o.content
+  if (typeof o.message === 'string') return o.message
+  if (Array.isArray(o.blocks) && o.blocks.length) {
+    const b = o.blocks[0] as Record<string, unknown>
+    if (typeof b.text === 'string') return b.text
+  }
+  return ''
+}
+
+function imagesFromAttachments(atts: unknown): LeoImage[] {
+  if (!Array.isArray(atts)) return []
+  const out: LeoImage[] = []
+  for (const att of atts as Array<Record<string, unknown>>) {
+    const media = att.media as Record<string, unknown> | null
+    if (media && typeof media === 'object') {
+      const url = media.url as string | undefined
+      const mime = (media.mimeType as string) || ''
+      if (url && (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(url))) {
+        out.push({ url, alt: (att.caption as string) || (media.alt as string), mediaId: media.id as number })
+      }
+    }
+  }
+  return out
+}
+
+/** Load a page of the DM history (newest first from the API, returned oldest→newest). */
+export async function loadHistory(
+  channel: LeoChannel,
+  before?: string,
+  limit = 15,
+): Promise<HistoryPage> {
+  const q =
+    `/api/messages?where[space][equals]=${encodeURIComponent(channel.spaceId)}` +
+    `&where[channel][equals]=${encodeURIComponent(channel.channelSlug)}` +
+    `&sort=-createdAt&limit=${limit}&depth=2` +
+    (before ? `&where[createdAt][less_than]=${encodeURIComponent(before)}` : '')
+  const res = await apiFetch(q)
+  const raw = await res.text()
+  let data: any = {}
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    /* non-JSON */
+  }
+  const docs: any[] = data?.docs ?? []
+  const messages: LeoHistoryMsg[] = docs
+    .map((d) => {
+      const text = extractText(d.content)
+      const imgs = [...imagesFromAttachments(d.attachments), ...(text ? [] : [])]
+      const role: 'user' | 'leo' = d.messageType === 'ai_agent' ? 'leo' : 'user'
+      return { id: String(d.id), role, text, images: imgs, createdAt: String(d.createdAt) }
+    })
+    .filter((m) => m.text || m.images.length)
+    .reverse()
+  return {
+    messages,
+    hasMore: typeof data?.totalDocs === 'number' ? data.totalDocs > docs.length : docs.length === limit,
+    oldestCreatedAt: docs.length ? String(docs[docs.length - 1].createdAt) : before,
+  }
+}
+
 export async function askLeo(
   message: string,
   opts?: { conversationId?: string; images?: LeoImage[]; spaceId?: string; channelSlug?: string },

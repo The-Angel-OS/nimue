@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { askLeo, resolveLeoChannel, type LeoImage, type LeoChannel } from '@/lib/leo'
+import { askLeo, resolveLeoChannel, loadHistory, type LeoImage, type LeoChannel, type LeoHistoryMsg } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
@@ -54,24 +54,79 @@ export default function LeoPage() {
   const [status, setStatus] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const convRef = useRef<string | undefined>(undefined)
   const channelRef = useRef<LeoChannel | null>(null)
+  const oldestRef = useRef<string | undefined>(undefined)
+  const loadingMoreRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  const toChat = (m: LeoHistoryMsg): ChatMsg => ({
+    id: m.id,
+    role: m.role,
+    text: m.text,
+    images: m.images.length ? m.images : undefined,
+  })
+
+  const scrollToBottom = (smooth = true) => {
+    requestAnimationFrame(() => {
+      const el = scrollRef.current
+      if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    })
+  }
 
   useEffect(() => {
     setEntName(getCurrentEnterprise().name)
     hydrateToken().then(async () => {
       const ok = isAuthed()
       setAuthed(ok)
-      // Resolve the shared LEO DM channel so messages land in the Direct Messages
-      // space (observable in Spaces) — same channel as the web client.
-      if (ok) channelRef.current = await resolveLeoChannel().catch(() => null)
+      if (!ok) return
+      // Resolve the shared LEO DM channel (same as web) → observable + memory.
+      const ch = await resolveLeoChannel().catch(() => null)
+      channelRef.current = ch
+      if (!ch) return
+      try {
+        const page = await loadHistory(ch)
+        setMsgs(page.messages.map(toChat))
+        setHasMore(page.hasMore)
+        oldestRef.current = page.oldestCreatedAt
+        scrollToBottom(false)
+      } catch {
+        /* no history yet */
+      }
     })
   }, [])
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [msgs, busy])
+  async function loadOlder() {
+    const ch = channelRef.current
+    if (!ch || !hasMore || loadingMoreRef.current) return
+    loadingMoreRef.current = true
+    setLoadingMore(true)
+    const el = scrollRef.current
+    const prevH = el?.scrollHeight ?? 0
+    try {
+      const page = await loadHistory(ch, oldestRef.current)
+      if (page.messages.length) {
+        setMsgs((prev) => [...page.messages.map(toChat), ...prev])
+        oldestRef.current = page.oldestCreatedAt
+      }
+      setHasMore(page.hasMore)
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = el.scrollHeight - prevH // preserve position after prepend
+      })
+    } catch {
+      /* ignore */
+    } finally {
+      loadingMoreRef.current = false
+      setLoadingMore(false)
+    }
+  }
+
+  function onScroll() {
+    const el = scrollRef.current
+    if (el && el.scrollTop < 60) loadOlder()
+  }
 
   async function attach(source: 'camera' | 'photos') {
     setErr(null)
@@ -108,8 +163,9 @@ export default function LeoPage() {
       // Echo the user turn (with thumbnails).
       setMsgs((m) => [
         ...m,
-        { id: `u${m.length}`, role: 'user', text: text || '(photos)', images: images.length ? images : undefined },
+        { id: `u${Date.now()}`, role: 'user', text: text || '(photos)', images: images.length ? images : undefined },
       ])
+      scrollToBottom()
 
       setStatus(images.length ? 'LEO is looking…' : null)
       const prompt =
@@ -121,7 +177,8 @@ export default function LeoPage() {
         channelSlug: channelRef.current?.channelSlug,
       })
       convRef.current = reply.conversationId ?? convRef.current
-      setMsgs((m) => [...m, { id: `l${m.length}`, role: 'leo', text: reply.text || '…', images: reply.images }])
+      setMsgs((m) => [...m, { id: `l${Date.now()}`, role: 'leo', text: reply.text || '…', images: reply.images }])
+      scrollToBottom()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'LEO error')
     } finally {
@@ -164,7 +221,17 @@ export default function LeoPage() {
         </div>
       ) : (
         <>
-          <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {loadingMore && (
+              <div style={{ textAlign: 'center', fontSize: '0.6rem', letterSpacing: '0.18em', color: 'var(--lcars-text-muted)', padding: '0.3rem' }}>
+                ⟳ LOADING EARLIER…
+              </div>
+            )}
+            {!hasMore && msgs.length > 0 && (
+              <div style={{ textAlign: 'center', fontSize: '0.55rem', letterSpacing: '0.16em', color: 'var(--lcars-blue-deep)', padding: '0.2rem' }}>
+                ◇ START OF CONVERSATION
+              </div>
+            )}
             {msgs.length === 0 && (
               <p style={{ fontSize: '0.72rem', lineHeight: 1.6, color: 'var(--lcars-text-muted)', marginTop: '1rem' }}>
                 LEO is your constitutional guardian for <span style={{ color: 'var(--lcars-amber)' }}>{entName}</span>. Ask anything —
