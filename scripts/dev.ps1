@@ -1,0 +1,51 @@
+# Nimue dev helper — build the static export, sync, build the APK, and install
+# over wireless adb (so handling the phone never drops the connection).
+#
+#   powershell -File scripts/dev.ps1            # build + install + launch
+#   powershell -File scripts/dev.ps1 -Connect   # (re)establish wireless adb first
+#   powershell -File scripts/dev.ps1 -Ip 192.168.0.233   # override device IP
+#
+# One-time: plug in via USB, run with -Connect to enable wireless, then unplug.
+
+param(
+  [switch]$Connect,
+  [string]$Ip = "192.168.0.233",
+  [int]$Port = 5555
+)
+
+$ErrorActionPreference = "Stop"
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
+$root = Split-Path $PSScriptRoot -Parent
+$target = "$($Ip):$Port"
+
+if ($Connect) {
+  Write-Host "Enabling wireless adb (device must be on USB)..." -ForegroundColor Cyan
+  & $adb tcpip $Port
+  Start-Sleep -Seconds 3
+}
+
+# Ensure we're connected over WiFi
+$devices = & $adb devices
+if ($devices -notmatch [regex]::Escape($target)) {
+  & $adb connect $target | Out-Null
+}
+
+Write-Host "1/4 next build (static export)" -ForegroundColor Cyan
+Set-Location $root
+& pnpm build | Select-String -Pattern "Compiled|Generating|error" | Select-Object -First 5
+
+Write-Host "2/4 cap copy" -ForegroundColor Cyan
+& npx cap copy android | Select-Object -Last 1
+
+Write-Host "3/4 gradle assembleDebug" -ForegroundColor Cyan
+Set-Location "$root\android"
+& .\gradlew.bat assembleDebug --no-daemon 2>&1 | Select-String -Pattern "BUILD SUCCESSFUL|BUILD FAILED" | Select-Object -First 1
+
+Write-Host "4/4 install + launch on $target" -ForegroundColor Cyan
+& $adb -s $target install -r "$root\android\app\build\outputs\apk\debug\app-debug.apk" 2>&1 | Select-Object -Last 1
+& $adb -s $target shell am force-stop com.angels.nimue
+& $adb -s $target shell monkey -p com.angels.nimue -c android.intent.category.LAUNCHER 1 2>&1 | Out-Null
+Write-Host "done." -ForegroundColor Green
