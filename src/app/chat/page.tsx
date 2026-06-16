@@ -44,9 +44,17 @@ function ChatInner() {
   const [hasMore, setHasMore] = useState(false)
   const meRef = useRef<string | undefined>(undefined)
   const oldestRef = useRef<string | undefined>(undefined)
-  const idsRef = useRef<Set<string>>(new Set())
+  const msgsRef = useRef<ChannelMsg[]>([])
   const loadingMoreRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  // Decaying poll: cheap on idle channels, snappy when there's activity.
+  const POLL_MIN = 2500
+  const POLL_MAX = 30000
+  const pollDelayRef = useRef(POLL_MIN)
+  const wake = () => {
+    pollDelayRef.current = POLL_MIN
+  }
 
   const scrollToBottom = (smooth = true) =>
     requestAnimationFrame(() => {
@@ -54,11 +62,28 @@ function ChatInner() {
       if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
     })
 
+  // Add new messages AND update existing ones in place — LEO streams its reply
+  // into a single message whose content changes over time (same id).
   function merge(incoming: ChannelMsg[], prepend = false) {
-    const fresh = incoming.filter((m) => !idsRef.current.has(m.id))
-    if (!fresh.length) return false
-    fresh.forEach((m) => idsRef.current.add(m.id))
-    setMsgs((prev) => (prepend ? [...fresh, ...prev] : [...prev, ...fresh]))
+    const cur = msgsRef.current
+    const byId = new Map(cur.map((m) => [m.id, m]))
+    let changed = false
+    const additions: ChannelMsg[] = []
+    for (const m of incoming) {
+      const ex = byId.get(m.id)
+      if (!ex) {
+        additions.push(m)
+        changed = true
+      } else if (ex.text !== m.text || ex.images.length !== m.images.length) {
+        byId.set(m.id, { ...ex, text: m.text, images: m.images })
+        changed = true
+      }
+    }
+    if (!changed) return false
+    const updated = cur.map((m) => byId.get(m.id) || m)
+    const next = prepend ? [...additions, ...updated] : [...updated, ...additions]
+    msgsRef.current = next
+    setMsgs(next)
     return true
   }
 
@@ -66,25 +91,40 @@ function ChatInner() {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
     if (!spaceId || !channelSlug) return
     loadChannelHistory(spaceId, channelSlug).then((page) => {
-      idsRef.current = new Set(page.messages.map((m) => m.id))
+      msgsRef.current = page.messages
       setMsgs(page.messages)
       setHasMore(page.hasMore)
       oldestRef.current = page.oldestCreatedAt
       scrollToBottom(false)
     }).catch(() => {})
 
-    // Light live poll for new messages.
-    const t = setInterval(async () => {
+    // Decaying live poll: picks up new messages AND LEO's streaming reply (same
+    // id, content updates in place). Resets to fast on any change; backs off to
+    // POLL_MAX when idle so dead channels barely touch the network.
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const tick = async () => {
+      if (stopped) return
       try {
         const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
         const el = scrollRef.current
         const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 80 : true
-        if (merge(page.messages) && atBottom) scrollToBottom()
+        if (merge(page.messages)) {
+          pollDelayRef.current = POLL_MIN // activity → stay snappy
+          if (atBottom) scrollToBottom()
+        } else {
+          pollDelayRef.current = Math.min(POLL_MAX, Math.round(pollDelayRef.current * 1.6))
+        }
       } catch {
-        /* ignore poll errors */
+        pollDelayRef.current = Math.min(POLL_MAX, Math.round(pollDelayRef.current * 1.6))
       }
-    }, 6000)
-    return () => clearInterval(t)
+      if (!stopped) timer = setTimeout(tick, pollDelayRef.current)
+    }
+    timer = setTimeout(tick, pollDelayRef.current)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [spaceId, channelSlug])
 
   async function loadOlder() {
@@ -106,6 +146,7 @@ function ChatInner() {
   }
 
   function onScroll() {
+    wake()
     const el = scrollRef.current
     if (el && el.scrollTop < 60) loadOlder()
   }
@@ -139,6 +180,7 @@ function ChatInner() {
       const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
       merge(page.messages)
       scrollToBottom()
+      wake() // poll fast to catch LEO's reply
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Send failed')
     } finally {
@@ -199,7 +241,7 @@ function ChatInner() {
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '0.6rem 0.8rem', paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(153,204,255,0.12)', background: 'rgba(10,10,20,0.9)' }}>
         <button type="button" onClick={() => attach('camera')} onContextMenu={(e) => { e.preventDefault(); attach('photos') }} disabled={busy} title="Tap: camera · long-press: gallery" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--lcars-green)', background: 'transparent', color: 'var(--lcars-green)', fontSize: '1.25rem', cursor: busy ? 'wait' : 'pointer' }} aria-label="Attach">＋</button>
-        <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} placeholder={`Message #${channelName}…`} style={{ flex: 1, minWidth: 0, padding: '0.7rem 1rem', borderRadius: 999, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.7)', color: '#e8ecff', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
+        <input value={input} onChange={(e) => { setInput(e.target.value); wake() }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} placeholder={`Message #${channelName}…`} style={{ flex: 1, minWidth: 0, padding: '0.7rem 1rem', borderRadius: 999, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.7)', color: '#e8ecff', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
         <button type="button" onClick={send} disabled={busy || (!input.trim() && pending.length === 0)} style={{ width: 48, height: 42, flexShrink: 0, borderRadius: 999, border: 'none', background: busy || (!input.trim() && pending.length === 0) ? 'rgba(153,204,255,0.35)' : 'var(--lcars-blue)', color: '#0a0a14', fontSize: '1.1rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }} aria-label="Send">▸</button>
       </div>
     </main>
