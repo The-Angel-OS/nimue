@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, type ChannelMsg } from '@/lib/channels'
+import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { getMe } from '@/lib/auth'
 import { MsgImages } from '@/components/MsgImage'
@@ -159,9 +160,11 @@ function ChatInner() {
     setBusy(true)
     try {
       const attachments: Array<{ media: number | string; caption?: string }> = []
+      const visionImages: LeoImage[] = []
       for (let i = 0; i < shots.length; i++) {
         const up = await uploadMedia(shots[i].blob, `${channelName} photo ${i + 1}`, `c-${i + 1}.jpg`)
         attachments.push({ media: up.mediaId })
+        visionImages.push({ url: up.url, mediaId: up.mediaId })
       }
       await sendChannelMessage(spaceId, channelSlug, text || '(photos)', attachments)
       // Reload latest so our message (and any media) appears canonically.
@@ -169,6 +172,19 @@ function ChatInner() {
       merge(page.messages)
       scrollToBottom()
       wake() // poll fast to catch LEO's reply
+
+      // Drive LEO's response — same as the web (post msg, THEN trigger /api/leo/stream).
+      // Without this, channel messages never reach LEO. The decaying poll surfaces
+      // the reply (persisted by the stream endpoint) within a couple seconds.
+      askLeo(text || 'Take an inventory of the items in these photos.', {
+        spaceId,
+        channelSlug,
+        images: visionImages,
+      })
+        .then(() => wake())
+        .catch(() => {
+          /* LEO trigger is best-effort; the message is already posted */
+        })
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Send failed')
     } finally {
