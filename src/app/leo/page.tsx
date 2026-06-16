@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { askLeo, resolveLeoChannel, loadHistory, type LeoImage, type LeoChannel, type LeoHistoryMsg } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
+import { sendChannelMessage } from '@/lib/channels'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 import { MsgImages } from '@/components/MsgImage'
@@ -154,6 +155,21 @@ export default function LeoPage() {
       setStatus(images.length ? 'LEO is looking…' : null)
       const prompt =
         text || (images.length ? 'Take an inventory of the items in these photos.' : '')
+
+      // Persist OUR message to the DM channel — /api/leo/stream only saves LEO's
+      // reply, so without this the user turn vanishes on reload. (Web does the same
+      // via /api/chat/send before streaming.)
+      const ch = channelRef.current
+      if (ch) {
+        await sendChannelMessage(
+          ch.spaceId,
+          ch.channelSlug,
+          prompt,
+          images.map((im) => ({ media: im.mediaId! })).filter((a) => a.media != null),
+        ).catch(() => {
+          /* non-fatal: optimistic echo still shows it this session */
+        })
+      }
       const reply = await askLeo(prompt, {
         conversationId: convRef.current,
         images,
