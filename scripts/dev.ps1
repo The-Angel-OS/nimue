@@ -44,8 +44,21 @@ Write-Host "3/4 gradle assembleDebug" -ForegroundColor Cyan
 Set-Location "$root\android"
 & .\gradlew.bat assembleDebug --no-daemon 2>&1 | Select-String -Pattern "BUILD SUCCESSFUL|BUILD FAILED" | Select-Object -First 1
 
-Write-Host "4/4 install + launch on $target" -ForegroundColor Cyan
-& $adb -s $target install -r "$root\android\app\build\outputs\apk\debug\app-debug.apk" 2>&1 | Select-Object -Last 1
-& $adb -s $target shell am force-stop com.angels.nimue
-& $adb -s $target shell monkey -p com.angels.nimue -c android.intent.category.LAUNCHER 1 2>&1 | Out-Null
+# Install to ALL connected devices (dual-deploy: Kenneth's + Ty's phones).
+# Skip the _adb-tls-connect mDNS duplicates so each physical device installs once.
+$apk = "$root\android\app\build\outputs\apk\debug\app-debug.apk"
+$targets = (& $adb devices) |
+  Select-String "\sdevice$" |
+  ForEach-Object { ($_ -split "\s+")[0] } |
+  Where-Object { $_ -and $_ -notmatch "_adb-tls-connect" }
+
+if (-not $targets) { Write-Host "No devices connected." -ForegroundColor Yellow; return }
+
+Write-Host "4/4 install + launch on $($targets.Count) device(s)" -ForegroundColor Cyan
+foreach ($t in $targets) {
+  Write-Host "   -> $t" -ForegroundColor DarkCyan
+  & $adb -s $t install -r $apk 2>&1 | Select-Object -Last 1
+  & $adb -s $t shell am force-stop com.angels.nimue
+  & $adb -s $t shell monkey -p com.angels.nimue -c android.intent.category.LAUNCHER 1 2>&1 | Out-Null
+}
 Write-Host "done." -ForegroundColor Green
