@@ -35,7 +35,9 @@ Operator: Kenneth (Ted) + partner Tyler (Bill). You can call yourself **Rufus**.
 
 Phase 0 LCARS shell · 1a data spine · 1c bearer auth + federation search · 1e portal switcher · 1f Google OAuth (deep-link) · 1d LEO chat · 1h LEO vision + photo upload · persistent paginated history · inline images + tap-to-zoom · voice + glide typing (was `captureInput:true` killing it) · Discord-style combined selector + memorized "resume" channel · pastel theme + loading skeleton + new-message pill · channel-LEO-trigger · camera+gallery buttons · **multi-user verified** (two phones, two accounts, messages echo with correct names/timestamps).
 
-**Backend deployed** (angels-os main): native-client CORS (`https://localhost` etc.) · Google OAuth `?native=1` deep-link branch · **Gemini vision fallback + circuit breaker** (`providerHealth.ts`, `geminiVision.ts`, `mediaAnalysis.ts`; reads `GOOGLE_AI_API_KEY`).
+**Backend deployed** (angels-os main): native-client CORS (`https://localhost` etc.) · Google OAuth `?native=1` deep-link branch · **Gemini vision fallback + circuit breaker** (`providerHealth.ts`, `geminiVision.ts`, `mediaAnalysis.ts`; reads `GOOGLE_AI_API_KEY`) · **Works API** `GET /api/works-ops/list` + `/api/works-ops/get?soul=<id>` (public, read-only, file-based souls — `src/endpoints/works.ts`; verified live both nodes, 5 works).
+
+**Works reader SHIPPED 260616** (Nimue, deployed Kenneth's S23U — ⚠️ UNVERIFIED on device): `/works` Audible-like LCARS Library grid + `/works/read?soul=&doc=` reader (document souls = chapter chips + markdown via react-markdown/remark-gfm; books = illustrated scroll). `lib/works.ts` (cached via payloadFetch), `components/MarkdownView.tsx`, THE LIBRARY in Bridge nav. This is the ONLINE tier; offline download/cache + audio player still TODO. Today's Works are file-based souls; message-based Works (life-log) plug into the same reader later.
 
 ## OPEN / next
 
