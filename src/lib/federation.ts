@@ -20,15 +20,50 @@ export interface DiscoveredEnterprise extends Enterprise {
 // Entry nodes we trust to enumerate the federation (the https registry entries).
 const DISCOVERY_NODES = ENTERPRISES.filter((e) => e.baseUrl.startsWith('https://'))
 
+// Hosts that can never resolve from a real device — local dev addresses.
+function isUnreachable(host: string): boolean {
+  return (
+    host.endsWith('.local') ||
+    host.endsWith('.localhost') ||
+    host === 'localhost' ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) // bare LAN IPs
+  )
+}
+
+// Registrable apex of an entry node, e.g. platform.spacesangels.com → spacesangels.com.
+function nodeApex(node: Enterprise): string {
+  if (node.cookieDomain) return node.cookieDomain.replace(/^\./, '')
+  try {
+    const host = new URL(node.baseUrl).host
+    const parts = host.split('.')
+    return parts.length > 2 ? parts.slice(-2).join('.') : host
+  } catch {
+    return ''
+  }
+}
+
+// Resolve a tenant to a reachable host. Prefer a real published domain; if the
+// only addresses are local-dev (.local / IPs), remap to <slug>.<node apex>, which
+// the platform serves via wildcard subdomains. Returns null if nothing resolves.
+function resolveHost(t: any, node: Enterprise): string | null {
+  const candidates = [t?.domain, ...(Array.isArray(t?.domains) ? t.domains : [])]
+    .filter((d: unknown): d is string => typeof d === 'string' && d.length > 0)
+    .map((d) => d.replace(/^https?:\/\//, '').replace(/\/$/, ''))
+  const reachable = candidates.find((d) => !isUnreachable(d))
+  if (reachable) return reachable
+  const apex = nodeApex(node)
+  if (t?.slug && apex) return `${t.slug}.${apex}`
+  return null
+}
+
 function toEnterprise(t: any, node: Enterprise): DiscoveredEnterprise | null {
-  const domain: string | undefined =
-    t?.domain || (Array.isArray(t?.domains) && t.domains[0]) || undefined
-  if (!domain || typeof domain !== 'string') return null
+  const host = resolveHost(t, node)
+  if (!host) return null
   const b = t?.branding ?? {}
   return {
     id: t?.slug ?? String(t?.id),
-    name: b.siteName ?? t?.name ?? t?.slug ?? domain,
-    baseUrl: `https://${domain.replace(/^https?:\/\//, '')}`,
+    name: b.siteName ?? t?.name ?? t?.slug ?? host,
+    baseUrl: `https://${host}`,
     tagline: b.tagline ?? node.name,
     logo: b.logo ?? null,
     primaryColor: b.primaryColor ?? null,
