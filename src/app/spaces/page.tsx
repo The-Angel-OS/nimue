@@ -101,37 +101,39 @@ export default function SpacesPage() {
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 10 }}>
-          {docs.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                display: 'flex',
-                alignItems: 'stretch',
-                gap: 12,
-                borderRadius: 12,
-                background: 'rgba(17,17,34,0.55)',
-                border: '1px solid rgba(245,166,35,0.10)',
-                overflow: 'hidden',
-              }}
-            >
-              <div style={{ width: 8, background: 'var(--lcars-amber)', flexShrink: 0 }} />
-              <div style={{ padding: '0.85rem 0.5rem 0.85rem 0' }}>
-                <h2 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--lcars-amber)' }}>
-                  {s.name ?? s.title ?? s.slug}
-                </h2>
-                {s.description && (
-                  <p style={{ marginTop: 4, fontSize: '0.72rem', lineHeight: 1.4, color: '#aab4d4' }}>
-                    {typeof s.description === 'string' ? s.description : ''}
-                  </p>
-                )}
-                {s.slug && (
+          {docs.map((s) => {
+            const name = s.name ?? s.title ?? s.slug
+            return (
+              <Link
+                key={s.id}
+                href={`/channels?space=${encodeURIComponent(String(s.id))}&name=${encodeURIComponent(String(name))}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'stretch',
+                  gap: 12,
+                  borderRadius: 12,
+                  background: 'rgba(17,17,34,0.55)',
+                  border: '1px solid rgba(245,166,35,0.10)',
+                  overflow: 'hidden',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                }}
+              >
+                <div style={{ width: 8, background: 'var(--lcars-amber)', flexShrink: 0 }} />
+                <div style={{ padding: '0.85rem 0.5rem 0.85rem 0', flex: 1 }}>
+                  <h2 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--lcars-amber)' }}>{name}</h2>
+                  {s.description && (
+                    <p style={{ marginTop: 4, fontSize: '0.72rem', lineHeight: 1.4, color: '#aab4d4' }}>
+                      {typeof s.description === 'string' ? s.description : ''}
+                    </p>
+                  )}
                   <p style={{ marginTop: 6, fontSize: '0.58rem', letterSpacing: '0.12em', color: 'var(--lcars-blue-deep)' }}>
-                    /{s.slug}
+                    {s.slug ? `/${s.slug}` : ''} · view channels ›
                   </p>
-                )}
-              </div>
-            </div>
-          ))}
+                </div>
+              </Link>
+            )
+          })}
         </div>
       )}
     </main>

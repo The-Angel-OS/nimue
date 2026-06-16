@@ -118,7 +118,7 @@ export interface HistoryPage {
   oldestCreatedAt?: string
 }
 
-function extractText(content: unknown): string {
+export function extractText(content: unknown): string {
   if (!content) return ''
   if (typeof content === 'string') return content
   if (typeof content !== 'object') return String(content)
@@ -133,7 +133,7 @@ function extractText(content: unknown): string {
   return ''
 }
 
-function imagesFromAttachments(atts: unknown): LeoImage[] {
+export function imagesFromAttachments(atts: unknown): LeoImage[] {
   if (!Array.isArray(atts)) return []
   const out: LeoImage[] = []
   for (const att of atts as Array<Record<string, unknown>>) {
