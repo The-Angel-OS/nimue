@@ -248,9 +248,9 @@ export default function LeoPage() {
                       maxWidth: '85%',
                       padding: '0.6rem 0.85rem',
                       borderRadius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                      background: isUser ? 'var(--lcars-blue-deep)' : 'rgba(245,166,35,0.12)',
-                      border: isUser ? 'none' : '1px solid rgba(245,166,35,0.25)',
-                      color: isUser ? '#0a0a14' : '#f3e6cf',
+                      background: isUser ? 'var(--chat-user-bg)' : 'var(--chat-leo-bg)',
+                      border: isUser ? 'none' : '1px solid var(--chat-leo-border)',
+                      color: isUser ? 'var(--chat-user-text)' : 'var(--chat-leo-text)',
                       fontSize: '0.85rem',
                       lineHeight: 1.45,
                       whiteSpace: 'pre-wrap',
@@ -265,7 +265,7 @@ export default function LeoPage() {
             })}
             {(busy || status) && (
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <div style={{ padding: '0.6rem 0.85rem', borderRadius: '14px 14px 14px 4px', background: 'rgba(245,166,35,0.08)', border: '1px solid rgba(245,166,35,0.2)', color: 'var(--lcars-amber)', fontSize: '0.75rem', letterSpacing: '0.1em' }}>
+                <div style={{ padding: '0.6rem 0.85rem', borderRadius: '14px 14px 14px 4px', background: 'var(--chat-leo-bg)', border: '1px solid var(--chat-leo-border)', color: 'var(--chat-leo-name)', fontSize: '0.75rem', letterSpacing: '0.1em' }}>
                   {status || 'LEO is thinking…'}
                 </div>
               </div>

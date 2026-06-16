@@ -12,6 +12,24 @@
   --lcars-panel-bg: #0f0f1e;
   --lcars-card-bg: #111122;
   --lcars-text-muted: #7788aa;
+
+  /* ── Chat palette (pastel, themeable) — amber demoted to accent, no brown ── */
+  --chat-leo-bg: rgba(150, 160, 220, 0.13);     /* soft lavender-blue for LEO/agents */
+  --chat-leo-border: rgba(170, 180, 230, 0.28);
+  --chat-leo-text: #e9ecff;
+  --chat-leo-name: var(--lcars-lavender);
+  --chat-user-bg: #7fb0e0;                       /* pastel blue for "me" */
+  --chat-user-text: #08111f;
+  --chat-other-bg: rgba(180, 200, 230, 0.08);    /* cool grey-blue for other people */
+  --chat-other-text: #e7ecf6;
+  --chat-name-muted: #93a2c4;
+}
+
+/* Loading skeleton shimmer */
+@keyframes chat-shimmer {
+  0% { opacity: 0.35; }
+  50% { opacity: 0.65; }
+  100% { opacity: 0.35; }
 }
 
 * {

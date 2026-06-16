@@ -18,6 +18,35 @@ const railTop = (
   </div>
 )
 
+function ChatSkeleton() {
+  // Alternating left/right shimmer bubbles while the thread loads.
+  const rows = [
+    { me: false, w: '62%' },
+    { me: true, w: '45%' },
+    { me: false, w: '78%' },
+    { me: false, w: '54%' },
+    { me: true, w: '38%' },
+    { me: false, w: '70%' },
+  ]
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
+      {rows.map((r, i) => (
+        <div key={i} style={{ display: 'flex', justifyContent: r.me ? 'flex-end' : 'flex-start' }}>
+          <div
+            style={{
+              width: r.w,
+              height: 38,
+              borderRadius: r.me ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+              background: r.me ? 'var(--chat-user-bg)' : 'var(--chat-leo-bg)',
+              animation: `chat-shimmer 1.4s ease-in-out ${i * 0.12}s infinite`,
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ChatInner() {
   const sp = useSearchParams()
   const spaceId = sp.get('space') || ''
@@ -31,6 +60,8 @@ function ChatInner() {
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState<Array<{ blob: Blob; preview: string }>>([])
   const [hasMore, setHasMore] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [newCount, setNewCount] = useState(0)
   const meRef = useRef<string | undefined>(undefined)
   const oldestRef = useRef<string | undefined>(undefined)
   const msgsRef = useRef<ChannelMsg[]>([])
@@ -79,13 +110,16 @@ function ChatInner() {
   useEffect(() => {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
     if (!spaceId || !channelSlug) return
-    loadChannelHistory(spaceId, channelSlug).then((page) => {
-      msgsRef.current = page.messages
-      setMsgs(page.messages)
-      setHasMore(page.hasMore)
-      oldestRef.current = page.oldestCreatedAt
-      scrollToBottom(false)
-    }).catch(() => {})
+    loadChannelHistory(spaceId, channelSlug)
+      .then((page) => {
+        msgsRef.current = page.messages
+        setMsgs(page.messages)
+        setHasMore(page.hasMore)
+        oldestRef.current = page.oldestCreatedAt
+        scrollToBottom(false)
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true))
 
     // Decaying live poll: picks up new messages AND LEO's streaming reply (same
     // id, content updates in place). Resets to fast on any change; backs off to
@@ -98,9 +132,11 @@ function ChatInner() {
         const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
         const el = scrollRef.current
         const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 80 : true
+        const before = msgsRef.current.length
         if (merge(page.messages)) {
           pollDelayRef.current = POLL_MIN // activity → stay snappy
           if (atBottom) scrollToBottom()
+          else setNewCount((n) => n + Math.max(0, msgsRef.current.length - before)) // jump pill
         } else {
           pollDelayRef.current = Math.min(POLL_MAX, Math.round(pollDelayRef.current * 1.6))
         }
@@ -137,7 +173,14 @@ function ChatInner() {
   function onScroll() {
     wake()
     const el = scrollRef.current
-    if (el && el.scrollTop < 60) loadOlder()
+    if (!el) return
+    if (el.scrollTop < 60) loadOlder()
+    if (newCount && el.scrollHeight - el.scrollTop - el.clientHeight < 80) setNewCount(0)
+  }
+
+  function jumpToNew() {
+    setNewCount(0)
+    scrollToBottom()
   }
 
   async function attach(source: 'camera' | 'photos') {
@@ -202,25 +245,37 @@ function ChatInner() {
         <h1 style={{ marginTop: 4, fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)' }}># {channelName}</h1>
       </header>
 
-      <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {!hasMore && msgs.length > 0 && (
+      <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10, position: 'relative' }}>
+        {!loaded && <ChatSkeleton />}
+        {loaded && !hasMore && msgs.length > 0 && (
           <div style={{ textAlign: 'center', fontSize: '0.55rem', letterSpacing: '0.16em', color: 'var(--lcars-blue-deep)' }}>◇ START OF CHANNEL</div>
         )}
-        {msgs.length === 0 && (
+        {loaded && msgs.length === 0 && (
           <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text-muted)', marginTop: '1rem' }}>No messages yet — say hello.</p>
         )}
         {msgs.map((m) => {
           const isMe = m.authorId && meRef.current && m.authorId === meRef.current
-          const accent = m.isAgent ? 'rgba(245,166,35,0.12)' : isMe ? 'var(--lcars-blue-deep)' : 'rgba(255,255,255,0.06)'
           return (
             <div key={m.id} style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
               <div style={{ maxWidth: '85%' }}>
                 {!isMe && (
-                  <div style={{ fontSize: '0.55rem', letterSpacing: '0.1em', color: m.isAgent ? 'var(--lcars-amber)' : 'var(--lcars-text-muted)', marginBottom: 2, paddingLeft: 6 }}>
+                  <div style={{ fontSize: '0.55rem', letterSpacing: '0.1em', color: m.isAgent ? 'var(--chat-leo-name)' : 'var(--chat-name-muted)', marginBottom: 2, paddingLeft: 6 }}>
                     {m.authorName}
                   </div>
                 )}
-                <div style={{ padding: '0.55rem 0.8rem', borderRadius: isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px', background: accent, border: m.isAgent ? '1px solid rgba(245,166,35,0.25)' : 'none', color: isMe ? '#0a0a14' : m.isAgent ? '#f3e6cf' : '#e8ecff', fontSize: '0.85rem', lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                <div
+                  style={{
+                    padding: '0.55rem 0.8rem',
+                    borderRadius: isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                    background: isMe ? 'var(--chat-user-bg)' : m.isAgent ? 'var(--chat-leo-bg)' : 'var(--chat-other-bg)',
+                    border: m.isAgent ? '1px solid var(--chat-leo-border)' : isMe ? 'none' : '1px solid rgba(180,200,230,0.10)',
+                    color: isMe ? 'var(--chat-user-text)' : m.isAgent ? 'var(--chat-leo-text)' : 'var(--chat-other-text)',
+                    fontSize: '0.85rem',
+                    lineHeight: 1.45,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                  }}
+                >
                   {m.text}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
@@ -230,6 +285,32 @@ function ChatInner() {
         })}
         {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
       </div>
+
+      {newCount > 0 && (
+        <button
+          type="button"
+          onClick={jumpToNew}
+          style={{
+            position: 'absolute',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            bottom: 78,
+            zIndex: 20,
+            padding: '0.4rem 0.9rem',
+            borderRadius: 999,
+            border: 'none',
+            background: 'var(--lcars-blue)',
+            color: '#08111f',
+            fontSize: '0.66rem',
+            fontWeight: 700,
+            letterSpacing: '0.08em',
+            boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
+            cursor: 'pointer',
+          }}
+        >
+          ↓ {newCount} NEW MESSAGE{newCount === 1 ? '' : 'S'}
+        </button>
+      )}
 
       {pending.length > 0 && (
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0.5rem 0.8rem', borderTop: '1px solid rgba(34,204,136,0.15)' }}>
