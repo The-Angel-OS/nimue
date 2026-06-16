@@ -27,7 +27,9 @@
     "cross-env": "^7.0.3",
     "next": "16.1.6",
     "react": "19.2.1",
-    "react-dom": "19.2.1"
+    "react-dom": "19.2.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",

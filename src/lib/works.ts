@@ -1,0 +1,76 @@
+/**
+ * works.ts — the Library (Works) reader, thin-client side.
+ *
+ * Works are file-based "souls" on the backend (markdown case-files + illustrated
+ * books). Nimue can't read the server filesystem, so it consumes the public
+ * read-only Works API:
+ *
+ *   GET /api/works-ops/list           → WorkSummary[]
+ *   GET /api/works-ops/get?soul=<id>  → WorkDetail (document | book)
+ *
+ * Public (no auth needed) but still scoped to the active enterprise base, since a
+ * subscriber node may carry a different Library than the platform. Cached via
+ * payloadFetch so the Library reads offline once visited (Audible-like).
+ */
+
+import { payloadFetch } from './payload-client'
+
+export interface WorkSummary {
+  id: string
+  title: string
+  subtitle: string
+  description: string
+  status: string
+  statusColor: string
+  tags: string[]
+  type: 'document' | 'book'
+  cover: string | null
+  unitCount: number
+  canonicalOrigin: string | null
+}
+
+export interface WorkDoc {
+  id: string
+  title: string
+  date: string
+  description: string
+  tier: string
+  badge: string | null
+  badgeColor: string | null
+  image: string | null
+  body: string
+}
+
+export interface WorkPage {
+  order: number
+  image: string | null
+  title: string | null
+  slug: string
+  text: string
+}
+
+export interface WorkLink {
+  label: string
+  url: string
+}
+
+export interface WorkDetail extends WorkSummary {
+  // document souls
+  defaultDoc?: string
+  links?: WorkLink[]
+  docs?: WorkDoc[]
+  // book works
+  baseLanguage?: string
+  languages?: { code: string; name: string; rtl?: boolean }[]
+  pages?: WorkPage[]
+}
+
+export async function listWorks(): Promise<{ works: WorkSummary[]; source: string; error?: string }> {
+  const r = await payloadFetch<{ ok: boolean; works: WorkSummary[] }>('/api/works-ops/list')
+  return { works: (r.data as any)?.works ?? [], source: r.source, error: r.error }
+}
+
+export async function getWork(soul: string): Promise<{ work: WorkDetail | null; source: string; error?: string }> {
+  const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}`)
+  return { work: (r.data as any) ?? null, source: r.source, error: r.error }
+}

@@ -209,6 +209,25 @@ export default function BridgePage() {
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
           MY PORTALS
         </Link>
+        <Link
+          href="/works"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '0.7rem 1.2rem',
+            borderRadius: '0 999px 999px 0',
+            background: 'var(--lcars-lavender)',
+            color: '#0a0a14',
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            letterSpacing: '0.18em',
+            textDecoration: 'none',
+          }}
+        >
+          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+          THE LIBRARY
+        </Link>
         <div style={{ display: 'flex', gap: 8 }}>
           <Link
             href="/login"
