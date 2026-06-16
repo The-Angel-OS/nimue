@@ -37,12 +37,18 @@ Write-Host "1/4 next build (static export)" -ForegroundColor Cyan
 Set-Location $root
 & pnpm build | Select-String -Pattern "Compiled|Generating|error" | Select-Object -First 5
 
-Write-Host "2/4 cap copy" -ForegroundColor Cyan
-& npx cap copy android | Select-Object -Last 1
+Write-Host "2/4 cap sync (copy web + register native plugins)" -ForegroundColor Cyan
+# sync, not copy: a newly-added Capacitor plugin must be registered in the
+# Gradle project (copy only ships web assets, so the plugin would silently no-op).
+& npx cap sync android | Select-String -Pattern "Found|finished" | Select-Object -First 3
 
 Write-Host "3/4 gradle assembleDebug" -ForegroundColor Cyan
 Set-Location "$root\android"
-& .\gradlew.bat assembleDebug --no-daemon 2>&1 | Select-String -Pattern "BUILD SUCCESSFUL|BUILD FAILED" | Select-Object -First 1
+# Route gradle through cmd so its stderr (e.g. javac deprecation NOTES from plugins)
+# is folded into stdout — otherwise ErrorActionPreference=Stop aborts before install.
+$gradleOut = cmd /c ".\gradlew.bat assembleDebug --no-daemon 2>&1"
+$gradleOut | Select-String -Pattern "BUILD SUCCESSFUL|BUILD FAILED|error:" | Select-Object -First 3
+if ($gradleOut -match "BUILD FAILED") { Write-Host "Gradle build failed — aborting." -ForegroundColor Red; return }
 
 # Install to ALL connected devices (dual-deploy: Kenneth's + Ty's phones).
 # Skip the _adb-tls-connect mDNS duplicates so each physical device installs once.

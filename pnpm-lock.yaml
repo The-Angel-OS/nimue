@@ -27,8 +27,8 @@ importers:
         specifier: ^7.0.0
         version: 7.0.5(@capacitor/core@7.6.6)
       '@capacitor/local-notifications':
-        specifier: ^8.2.0
-        version: 8.2.0(@capacitor/core@7.6.6)
+        specifier: ^7.0.6
+        version: 7.0.6(@capacitor/core@7.6.6)
       '@capacitor/preferences':
         specifier: ^7.0.0
         version: 7.0.4(@capacitor/core@7.6.6)
@@ -108,10 +108,10 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=7.0.0'
 
-  '@capacitor/local-notifications@8.2.0':
-    resolution: {integrity: sha512-fvLY0w2w4MiX+DD4+Wv4DOwOLdzKZsMDwAcRv/Juudd+QbKbn69s6cM3xVqPwAiDqfnqsY4/S8xtQD6M73wY2A==}
+  '@capacitor/local-notifications@7.0.6':
+    resolution: {integrity: sha512-RuZQ9P5aAlw6VU2i0i6g4i1XYZbbeDE9oaBg87gggHaUUscX7b1lltTlC1t11/JCPoyjECnZ/N8xfDNZ26hKhw==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=7.0.0'
 
   '@capacitor/preferences@7.0.4':
     resolution: {integrity: sha512-TJhkwaI2RCs/iDC9PjNczZV4h6JM4gUtTuKMeFdy0OwGgFEHf4TrtW2mFMc1TnPDalYQ91p9NT+UKgiJs9/xtg==}
@@ -1137,7 +1137,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 7.6.6
 
-  '@capacitor/local-notifications@8.2.0(@capacitor/core@7.6.6)':
+  '@capacitor/local-notifications@7.0.6(@capacitor/core@7.6.6)':
     dependencies:
       '@capacitor/core': 7.6.6
 
