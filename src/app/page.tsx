@@ -15,9 +15,15 @@ export default function BridgePage() {
   const [platform, setPlatform] = useState('web')
   const [date, setDate] = useState('—')
   const [taps, setTaps] = useState(0)
+  const [lastChannel, setLastChannel] = useState<string>('')
 
   useEffect(() => {
     setDate(stardate())
+    try {
+      setLastChannel(window.localStorage.getItem('nimue.lastChannel') || '')
+    } catch {
+      /* ignore */
+    }
     // Detect whether we're inside the native Capacitor shell.
     import('@capacitor/core')
       .then(({ Capacitor }) => setPlatform(Capacitor.getPlatform()))
@@ -125,6 +131,27 @@ export default function BridgePage() {
       </p>
 
       <nav style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 8, width: 'min(82vw, 320px)' }}>
+        {lastChannel && (
+          <Link
+            href={lastChannel}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '0.7rem 1.2rem',
+              borderRadius: '0 999px 999px 0',
+              background: 'var(--lcars-peach)',
+              color: '#0a0a14',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.16em',
+              textDecoration: 'none',
+            }}
+          >
+            <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+            ▸ RESUME {decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' ')) ? `#${decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))}` : 'CHANNEL'}
+          </Link>
+        )}
         <Link
           href="/leo"
           style={{
@@ -202,7 +229,7 @@ export default function BridgePage() {
             AUTHORIZE
           </Link>
           <Link
-            href="/spaces"
+            href="/browse"
             style={{
               flex: 1,
               textAlign: 'center',
