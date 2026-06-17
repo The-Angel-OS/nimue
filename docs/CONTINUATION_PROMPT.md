@@ -1,5 +1,9 @@
 # Nimue — Continuation Prompt (handoff 2026-06-16)
 
+> ⭐ **NEWEST HANDOFF: [docs/HANDOFF_260617.md](HANDOFF_260617.md)** — start there
+> (Works now DB+Blob w/ translations; reopen-to-last-channel UX; presence; LiveKit;
+> punch list). This file is the deeper background orientation.
+
 Paste this into a fresh session to continue building the **Nimue** Android client.
 
 ---
