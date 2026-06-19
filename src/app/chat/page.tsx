@@ -11,6 +11,7 @@ import '@/lib/reflexes'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
+import { apiFetch } from '@/lib/payload-client'
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
@@ -65,7 +66,26 @@ function ChatInner() {
   const [hasMore, setHasMore] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [newCount, setNewCount] = useState(0)
+  const [reported, setReported] = useState<Set<string | number>>(new Set())
   const meRef = useRef<string | undefined>(undefined)
+
+  // Report a message for moderator review (Google UGC-policy: users can report
+  // content). Posts to Core, which records it + escalates to a human moderator.
+  async function reportMsg(id: string | number) {
+    if (reported.has(id)) return
+    if (typeof window !== 'undefined' && !window.confirm('Report this message to a moderator?')) return
+    try {
+      const res = await apiFetch('/api/moderation/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId: id }),
+      })
+      if (res.ok) setReported((s) => new Set(s).add(id))
+      else setErr('Could not send report — try again.')
+    } catch {
+      setErr('Could not send report — try again.')
+    }
+  }
   const oldestRef = useRef<string | undefined>(undefined)
   const msgsRef = useRef<ChannelMsg[]>([])
   const loadingMoreRef = useRef(false)
@@ -301,6 +321,26 @@ function ChatInner() {
                   {m.text}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
+                {!isMe && !m.isAgent && (
+                  <button
+                    type="button"
+                    onClick={() => reportMsg(m.id)}
+                    disabled={reported.has(m.id)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: '2px 6px',
+                      marginTop: 2,
+                      fontSize: '0.55rem',
+                      letterSpacing: '0.08em',
+                      color: reported.has(m.id) ? 'var(--lcars-amber)' : 'var(--chat-name-muted)',
+                      cursor: reported.has(m.id) ? 'default' : 'pointer',
+                      opacity: reported.has(m.id) ? 0.9 : 0.5,
+                    }}
+                  >
+                    {reported.has(m.id) ? '⚑ Reported' : '⚑ Report'}
+                  </button>
+                )}
               </div>
             </div>
           )
