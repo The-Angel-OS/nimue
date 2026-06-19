@@ -4,16 +4,20 @@
  * /works/read?soul=<id>[&doc=<docId>] — the Work reader.
  *
  * Document souls: chapter chips + selected chapter markdown (deep-linkable via
- * &doc=). Book works: illustrated vertical scroll (image + chapter text).
+ * &doc=), with bottom prev/next. Book works: paginated chapter-by-chapter
+ * (image + text), with page chips + prev/next — mirrors the Core reader.
  * Suspense-wrapped because output:'export' requires it around useSearchParams.
  */
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { getWork, type WorkDetail } from '@/lib/works'
+import { getWork, type WorkDetail, type WorkDoc, type WorkPage } from '@/lib/works'
 import { absUrl } from '@/lib/payload-client'
 import { MarkdownView } from '@/components/MarkdownView'
+import { ZoomImage } from '@/components/Lightbox'
+
+const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 20, background: 'var(--lcars-dark-bg)' }}>
@@ -22,6 +26,90 @@ const railTop = (
     <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-amber)' }} />
   </div>
 )
+
+/** Bottom sequential navigation — previous / next, auto-hidden at the ends. */
+function ReaderNav({
+  prevLabel,
+  nextLabel,
+  position,
+  onPrev,
+  onNext,
+}: {
+  prevLabel?: string | null
+  nextLabel?: string | null
+  position?: string
+  onPrev?: () => void
+  onNext?: () => void
+}) {
+  if (!prevLabel && !nextLabel) return null
+  const btn: React.CSSProperties = {
+    flex: 1,
+    maxWidth: '47%',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    padding: '0.6rem 0.8rem',
+    borderRadius: 10,
+    border: '1px solid rgba(245,166,35,0.28)',
+    background: 'rgba(245,166,35,0.06)',
+    color: '#e8ecff',
+    cursor: 'pointer',
+    textAlign: 'left',
+  }
+  const cap: React.CSSProperties = { fontSize: '0.52rem', letterSpacing: '0.14em', color: 'var(--lcars-blue)' }
+  const ttl: React.CSSProperties = { fontFamily: HEAD, fontSize: '0.8rem', color: 'var(--lcars-amber)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+  return (
+    <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '1.9rem 1.1rem 0' }}>
+      {prevLabel ? (
+        <button type="button" onClick={onPrev} style={btn}>
+          <span style={cap}>‹ PREVIOUS</span>
+          <span style={ttl}>{prevLabel}</span>
+        </button>
+      ) : <span style={{ flex: 1 }} />}
+      {position && <span style={{ fontSize: '0.56rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)', flexShrink: 0 }}>{position}</span>}
+      {nextLabel ? (
+        <button type="button" onClick={onNext} style={{ ...btn, textAlign: 'right', alignItems: 'flex-end' }}>
+          <span style={cap}>NEXT ›</span>
+          <span style={ttl}>{nextLabel}</span>
+        </button>
+      ) : <span style={{ flex: 1 }} />}
+    </nav>
+  )
+}
+
+/** Horizontally-scrollable chips for jumping between chapters/pages. */
+function Chips({ items, activeIdx, onPick }: { items: string[]; activeIdx: number; onPick: (i: number) => void }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0.25rem 1rem 0.75rem', WebkitOverflowScrolling: 'touch' }}>
+      {items.map((label, i) => {
+        const on = i === activeIdx
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onPick(i)}
+            style={{
+              flexShrink: 0,
+              padding: '0.4rem 0.8rem',
+              borderRadius: 999,
+              border: '1px solid ' + (on ? 'var(--lcars-amber)' : 'rgba(245,166,35,0.2)'),
+              background: on ? 'var(--lcars-amber)' : 'transparent',
+              color: on ? '#0a0a14' : 'var(--lcars-text-muted)',
+              fontFamily: HEAD,
+              fontSize: '0.62rem',
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+            }}
+          >
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function ReaderInner() {
   const params = useSearchParams()
@@ -43,7 +131,6 @@ function ReaderInner() {
     })
   }, [soulId])
 
-  // Resolve the active document (document souls).
   const activeDoc = useMemo(() => {
     if (!work?.docs?.length) return null
     return work.docs.find((d) => d.id === docId) || work.docs.find((d) => d.id === work.defaultDoc) || work.docs[0]
@@ -72,10 +159,10 @@ function ReaderInner() {
       ) : (
         <>
           <header style={{ padding: '0.5rem 1rem 0.75rem' }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--lcars-amber)', textShadow: '0 0 14px rgba(245,166,35,0.25)' }}>
+            <h1 style={{ fontFamily: HEAD, fontSize: '1.5rem', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--lcars-amber)', textShadow: '0 0 14px rgba(245,166,35,0.25)' }}>
               {work.title}
             </h1>
-            {work.subtitle && <p style={{ marginTop: 2, fontSize: '0.78rem', color: 'var(--lcars-lavender)' }}>{work.subtitle}</p>}
+            {work.subtitle && <p style={{ marginTop: 2, fontSize: '0.82rem', color: 'var(--lcars-lavender)' }}>{work.subtitle}</p>}
             {work.canonicalOrigin && (
               <p style={{ marginTop: 4, fontSize: '0.54rem', letterSpacing: '0.1em', color: 'var(--lcars-text-muted)' }}>
                 CANONICAL · {work.canonicalOrigin.replace(/^https?:\/\//, '')}
@@ -95,43 +182,23 @@ function ReaderInner() {
 }
 
 function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; activeDocId?: string; onSelect: (id: string) => void }) {
-  const active = work.docs?.find((d) => d.id === activeDocId)
+  const docs: WorkDoc[] = work.docs || []
+  const idx = docs.findIndex((d) => d.id === activeDocId)
+  const active = idx >= 0 ? docs[idx] : undefined
+  const prev = idx > 0 ? docs[idx - 1] : null
+  const next = idx >= 0 && idx < docs.length - 1 ? docs[idx + 1] : null
+
+  // Scroll to top when the chapter changes.
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [activeDocId])
+
   return (
     <>
-      {/* chapter chips — horizontal scroll */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0.25rem 1rem 0.75rem', WebkitOverflowScrolling: 'touch' }}>
-        {work.docs?.map((d) => {
-          const on = d.id === activeDocId
-          return (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => onSelect(d.id)}
-              style={{
-                flexShrink: 0,
-                padding: '0.4rem 0.8rem',
-                borderRadius: 999,
-                border: '1px solid ' + (on ? 'var(--lcars-amber)' : 'rgba(245,166,35,0.2)'),
-                background: on ? 'var(--lcars-amber)' : 'transparent',
-                color: on ? '#0a0a14' : 'var(--lcars-text-muted)',
-                fontSize: '0.62rem',
-                fontWeight: 700,
-                letterSpacing: '0.06em',
-                whiteSpace: 'nowrap',
-                cursor: 'pointer',
-              }}
-            >
-              {d.title}
-            </button>
-          )
-        })}
-      </div>
+      <Chips items={docs.map((d) => d.title)} activeIdx={idx} onPick={(i) => onSelect(docs[i].id)} />
 
       {active && (
         <article style={{ padding: '0 1.1rem' }}>
           {active.image && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={absUrl(active.image)} alt="" style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
+            <ZoomImage src={absUrl(active.image)} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
           <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--lcars-blue-deep)' }}>
             {active.tier}
@@ -141,12 +208,19 @@ function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; act
         </article>
       )}
 
-      {/* external links */}
+      <ReaderNav
+        prevLabel={prev?.title}
+        nextLabel={next?.title}
+        position={idx >= 0 ? `${idx + 1} / ${docs.length}` : undefined}
+        onPrev={() => prev && onSelect(prev.id)}
+        onNext={() => next && onSelect(next.id)}
+      />
+
       {work.links && work.links.length > 0 && (
         <div style={{ margin: '1.5rem 1.1rem 0', borderTop: '1px solid rgba(245,166,35,0.14)', paddingTop: '0.9rem' }}>
           <p style={{ fontSize: '0.56rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)', marginBottom: 6 }}>LINKS</p>
           {work.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: '0.75rem', color: 'var(--lcars-blue)', padding: '0.2rem 0' }}>
+            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: '0.8rem', color: 'var(--lcars-blue)', padding: '0.2rem 0' }}>
               ↗ {l.label}
             </a>
           ))}
@@ -157,18 +231,39 @@ function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; act
 }
 
 function BookReader({ work }: { work: WorkDetail }) {
+  const pages: WorkPage[] = work.pages || []
+  const [idx, setIdx] = useState(0)
+  const p = pages[idx]
+
+  // Scroll to top when turning the page.
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [idx])
+
+  if (!pages.length) return null
+
+  const label = (pg: WorkPage, i: number) => pg.title?.trim() || `${i + 1}`
+
   return (
-    <div style={{ padding: '0.25rem 1.1rem' }}>
-      {work.pages?.map((p) => (
-        <section key={p.order} style={{ margin: '0 0 1.6rem', paddingBottom: '1.2rem', borderBottom: '1px solid rgba(245,166,35,0.1)' }}>
+    <>
+      <Chips items={pages.map(label)} activeIdx={idx} onPick={setIdx} />
+
+      {p && (
+        <section style={{ padding: '0 1.1rem' }}>
           {p.image && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.7rem' }} />
+            <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
-          {p.text ? <MarkdownView body={p.text} /> : p.title ? <h2 style={{ color: 'var(--lcars-amber)' }}>{p.title}</h2> : null}
+          {p.title && <h2 style={{ fontFamily: HEAD, fontSize: '1.2rem', color: 'var(--lcars-amber)', margin: '0 0 0.6rem' }}>{p.title}</h2>}
+          {p.text && <MarkdownView body={p.text} />}
         </section>
-      ))}
-    </div>
+      )}
+
+      <ReaderNav
+        prevLabel={idx > 0 ? label(pages[idx - 1], idx - 1) : null}
+        nextLabel={idx < pages.length - 1 ? label(pages[idx + 1], idx + 1) : null}
+        position={`${idx + 1} / ${pages.length}`}
+        onPrev={() => setIdx((i) => Math.max(0, i - 1))}
+        onNext={() => setIdx((i) => Math.min(pages.length - 1, i + 1))}
+      />
+    </>
   )
 }
 
