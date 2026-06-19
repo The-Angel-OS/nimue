@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -48,9 +49,18 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Camera + photo inventory (@capacitor/camera) -->
+    <!-- Camera capture is user-initiated (@capacitor/camera getPhoto). -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!--
+      Photo selection uses Camera.pickImages(), which routes through the Android
+      Photo Picker — no broad media permission required. We explicitly REMOVE the
+      READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE permissions that @capacitor/camera
+      merges in by default, so the app does not trigger Google Play's Photo and
+      Video Permissions policy. Add them back only if a feature ever needs broad,
+      persistent gallery access (it doesn't today).
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
 </manifest>
