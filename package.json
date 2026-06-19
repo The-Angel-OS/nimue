@@ -10,6 +10,7 @@
     "build": "cross-env NODE_OPTIONS=--no-deprecation next build",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start -H 0.0.0.0 -p 3002",
     "typecheck": "tsc --noEmit",
+    "icons": "node scripts/generate-icons.mjs",
     "cap:sync": "pnpm build && npx cap sync android",
     "cap:run": "pnpm build && npx cap sync android && npx cap run android",
     "cap:open": "npx cap open android"
@@ -33,10 +34,12 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^7.0.0",
     "@types/node": "22.5.4",
     "@types/react": "19.2.9",
     "@types/react-dom": "19.2.3",
+    "sharp": "^0.35.2",
     "typescript": "5.7.2"
   },
   "engines": {
