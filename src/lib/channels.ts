@@ -38,7 +38,7 @@ export async function listChannels(spaceId: string): Promise<Channel[]> {
     `/api/channels?where[space][equals]=${encodeURIComponent(spaceId)}&where[type][not_equals]=dm&sort=name&limit=50`,
   )
   const docs = (r.data as any)?.docs ?? []
-  return docs.map((d) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
+  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
 }
 
 export async function loadChannelHistory(

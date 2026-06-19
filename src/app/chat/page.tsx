@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, type ChannelMsg } from '@/lib/channels'
 import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
+import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
+import '@/lib/reflexes'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
@@ -207,7 +209,19 @@ function ChatInner() {
     const shots = pending
     setPending([])
     setBusy(true)
+    // Event Loop: a photo post becomes a durable event BEFORE the upload (the log
+    // is the offline outbox). Fires the cerebellum reflex; reconciled below.
+    let evt: AppEvent | null = null
     try {
+      if (shots.length > 0) {
+        evt = await dispatch({
+          type: 'photo.posted',
+          actor: 'me',
+          source: 'nimue',
+          status: 'syncing',
+          payload: { spaceId, channelSlug, count: shots.length, caption: text || undefined },
+        })
+      }
       const attachments: Array<{ media: number | string; caption?: string }> = []
       const visionImages: LeoImage[] = []
       for (let i = 0; i < shots.length; i++) {
@@ -216,6 +230,7 @@ function ChatInner() {
         visionImages.push({ url: up.url, mediaId: up.mediaId })
       }
       await sendChannelMessage(spaceId, channelSlug, text || '(photos)', attachments)
+      if (evt) await updateEventStatus(evt.id, 'synced')
       // Reload latest so our message (and any media) appears canonically.
       const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
       merge(page.messages)
@@ -235,6 +250,7 @@ function ChatInner() {
           /* LEO trigger is best-effort; the message is already posted */
         })
     } catch (e) {
+      if (evt) await updateEventStatus(evt.id, 'failed')
       setErr(e instanceof Error ? e.message : 'Send failed')
     } finally {
       setBusy(false)
