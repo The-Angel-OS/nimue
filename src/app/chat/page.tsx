@@ -445,6 +445,29 @@ function ChatInner() {
             <div style={{ display: 'flex', justifyContent: 'center', padding: '0.6rem 0 0.3rem' }}>
               <div style={{ width: 40, height: 4, borderRadius: 999, background: 'rgba(153,204,255,0.3)' }} />
             </div>
+            <Link
+              href="/"
+              onClick={() => setSwitcher(false)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                margin: '0 0.6rem 0.3rem',
+                padding: '0.85rem 0.9rem',
+                borderRadius: 12,
+                background: 'rgba(245,166,35,0.10)',
+                border: '1px solid rgba(245,166,35,0.25)',
+                color: 'var(--lcars-amber)',
+                fontSize: '0.9rem',
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                textDecoration: 'none',
+              }}
+            >
+              <span style={{ fontSize: '1.05rem' }}>⌂</span>
+              <span style={{ flex: 1 }}>Home — The Bridge</span>
+              <span style={{ fontSize: '0.6rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>↗</span>
+            </Link>
             <div style={{ padding: '0.2rem 1.1rem 0.5rem', fontSize: '0.55rem', letterSpacing: '0.18em', color: 'var(--lcars-text-muted)' }}>
               {spaceName.toUpperCase() || 'CHANNELS'}
             </div>
