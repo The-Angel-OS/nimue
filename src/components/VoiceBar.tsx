@@ -11,14 +11,16 @@
  * @see src/lib/livekit.ts
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { getVoiceToken, joinVoiceRoom, RoomEvent, type Room, type VoiceError } from '@/lib/livekit'
+import { getVoiceToken, joinVoiceRoom, RoomEvent, VoiceError, type Room, type VoiceErrorReason } from '@/lib/livekit'
+import { logClientError, describeError } from '@/lib/log'
 
 type Phase = 'idle' | 'connecting' | 'live'
 
-const ERR_TEXT: Record<VoiceError, string> = {
+const ERR_TEXT: Record<VoiceErrorReason, string> = {
   unauthenticated: 'Sign in to join voice',
   forbidden: 'Members only',
   unconfigured: 'Voice unavailable here',
+  mic_denied: 'Microphone blocked — allow mic access',
   failed: 'Could not connect — try again',
 }
 
@@ -58,7 +60,19 @@ export function VoiceBar({ spaceId, channelSlug }: { spaceId: string; channelSlu
       setPhase('live')
     } catch (e) {
       setPhase('idle')
-      setNote(ERR_TEXT[(e as VoiceError) in ERR_TEXT ? (e as VoiceError) : 'failed'])
+      const reason: VoiceErrorReason = e instanceof VoiceError ? e.reason : 'failed'
+      const stage = e instanceof VoiceError ? e.stage : 'connect'
+      setNote(ERR_TEXT[reason])
+      // Bubble the WHOLE error up to Core's central log for review — not just the
+      // friendly text. This is the common logging path: user sees a hint, the log
+      // gets the stack + stage + reason so the failure can actually be analyzed.
+      const { message, details } = describeError(e)
+      void logClientError({
+        source: 'nimue/voice',
+        message: `Voice join failed [${reason}@${stage}]: ${message}`,
+        details,
+        spaceId,
+      })
     }
   }
 

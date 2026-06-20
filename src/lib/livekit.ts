@@ -15,7 +15,24 @@
 import { Room, RoomEvent, type RemoteParticipant } from 'livekit-client'
 import { apiFetch } from './payload-client'
 
-export type VoiceError = 'unauthenticated' | 'forbidden' | 'unconfigured' | 'failed'
+export type VoiceErrorReason = 'unauthenticated' | 'forbidden' | 'unconfigured' | 'mic_denied' | 'failed'
+
+/**
+ * Carries a friendly `reason` (for UI text) AND the real underlying detail (for
+ * the error log), so a connect failure is never reduced to an opaque "failed".
+ */
+export class VoiceError extends Error {
+  reason: VoiceErrorReason
+  /** Which step failed — helps triage token vs. media vs. transport. */
+  stage: 'token' | 'connect' | 'mic'
+  constructor(reason: VoiceErrorReason, stage: VoiceError['stage'], message: string, cause?: unknown) {
+    super(message)
+    this.name = 'VoiceError'
+    this.reason = reason
+    this.stage = stage
+    if (cause instanceof Error && cause.stack) this.stack = `${this.stack}\nCaused by: ${cause.stack}`
+  }
+}
 
 export interface VoiceToken {
   token: string
@@ -32,28 +49,45 @@ export async function getVoiceToken(spaceId: string, channelSlug: string): Promi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ spaceId, channelSlug }),
     })
-  } catch {
-    throw 'failed' as VoiceError
+  } catch (e) {
+    throw new VoiceError('failed', 'token', `Token request failed to send: ${describe(e)}`, e)
   }
-  if (res.status === 401) throw 'unauthenticated' as VoiceError
-  if (res.status === 403) throw 'forbidden' as VoiceError
-  if (res.status === 503) throw 'unconfigured' as VoiceError
+  if (res.status === 401) throw new VoiceError('unauthenticated', 'token', 'Not authenticated for voice token')
+  if (res.status === 403) throw new VoiceError('forbidden', 'token', 'Not a member of this space')
+  if (res.status === 503) throw new VoiceError('unconfigured', 'token', 'LiveKit not configured on this node')
   const data = await res.json().catch(() => null)
-  if (!res.ok || !data?.token || !data?.url) throw 'failed' as VoiceError
+  if (!res.ok || !data?.token || !data?.url) {
+    throw new VoiceError('failed', 'token', `Token endpoint returned ${res.status}: ${data?.error || 'no token/url'}`)
+  }
   return { token: data.token, url: data.url, roomName: data.roomName }
 }
 
 /**
  * Connect to a voice room and publish the mic. Returns the live Room.
- * Caller wires RoomEvent handlers for participant/connection UI, then
- * `room.disconnect()` to leave.
+ * Distinguishes a transport/connect failure from a mic-permission denial so the
+ * log says WHICH one — the common Capacitor-WebView getUserMedia gotcha shows up
+ * here as `mic_denied`.
  */
 export async function joinVoiceRoom(t: VoiceToken): Promise<Room> {
   const room = new Room({ adaptiveStream: true, dynacast: true })
-  await room.connect(t.url, t.token)
-  await room.localParticipant.setMicrophoneEnabled(true)
+  try {
+    await room.connect(t.url, t.token)
+  } catch (e) {
+    await room.disconnect().catch(() => {})
+    throw new VoiceError('failed', 'connect', `Room connect failed (${t.url}): ${describe(e)}`, e)
+  }
+  try {
+    await room.localParticipant.setMicrophoneEnabled(true)
+  } catch (e) {
+    await room.disconnect().catch(() => {})
+    const denied = /denied|permission|NotAllowed|NotFound/i.test(describe(e))
+    throw new VoiceError(denied ? 'mic_denied' : 'failed', 'mic', `Mic enable failed: ${describe(e)}`, e)
+  }
   return room
 }
+
+const describe = (e: unknown): string =>
+  e instanceof Error ? e.message || e.name : typeof e === 'string' ? e : String(e)
 
 /** Count of remote participants currently in the room (for a presence pill). */
 export function peerCount(room: Room): number {
