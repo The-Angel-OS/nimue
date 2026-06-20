@@ -14,7 +14,6 @@ function stardate(): string {
 export default function BridgePage() {
   const [platform, setPlatform] = useState('web')
   const [date, setDate] = useState('—')
-  const [taps, setTaps] = useState(0)
   const [lastChannel, setLastChannel] = useState<string>('')
 
   useEffect(() => {
@@ -34,7 +33,6 @@ export default function BridgePage() {
 
   // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
   async function pulse() {
-    setTaps((t) => t + 1)
     try {
       const { Haptics, ImpactStyle } = await import('@capacitor/haptics')
       await Haptics.impact({ style: ImpactStyle.Medium })
@@ -53,9 +51,9 @@ export default function BridgePage() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: '1.5rem',
+        gap: 'clamp(0.6rem, 1.6vh, 1.2rem)',
         textAlign: 'center',
-        padding: '2rem 1.25rem',
+        padding: 'calc(1rem + env(safe-area-inset-top)) 1.25rem calc(1rem + env(safe-area-inset-bottom))',
       }}
     >
       {/* LCARS top rail */}
@@ -74,8 +72,8 @@ export default function BridgePage() {
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          width: 'min(78vw, 360px)',
-          maxWidth: 360,
+          width: 'min(42vh, 52vw, 220px)',
+          maxWidth: 220,
           WebkitTapHighlightColor: 'transparent',
         }}
       >
@@ -85,12 +83,12 @@ export default function BridgePage() {
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1
           style={{
-            fontSize: '2.4rem',
-            letterSpacing: '0.35em',
+            fontSize: 'clamp(1.7rem, 6vw, 2.2rem)',
+            letterSpacing: '0.32em',
             fontWeight: 700,
             color: 'var(--lcars-amber)',
             textShadow: '0 0 18px rgba(245,166,35,0.35)',
-            paddingLeft: '0.35em',
+            paddingLeft: '0.32em',
           }}
         >
           NIMUE
@@ -126,11 +124,7 @@ export default function BridgePage() {
         <span>Stardate {date}</span>
       </div>
 
-      <p style={{ fontSize: '0.6rem', letterSpacing: '0.16em', color: 'var(--lcars-text-muted)' }}>
-        TAP THE DELTA — HAPTIC PULSES: <span style={{ color: 'var(--lcars-peach)' }}>{taps}</span>
-      </p>
-
-      <nav style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 8, width: 'min(82vw, 320px)' }}>
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(82vw, 320px)' }}>
         {lastChannel && (
           <Link
             href={lastChannel}
