@@ -11,6 +11,7 @@ import '@/lib/reflexes'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
+import { VoiceBar } from '@/components/VoiceBar'
 import { apiFetch } from '@/lib/payload-client'
 
 const railTop = (
@@ -513,6 +514,9 @@ function ChatInner() {
           <style>{`@keyframes nimueSheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}`}</style>
         </div>
       )}
+
+      {/* Voice for this channel — fail-soft when the node has no LiveKit. */}
+      {spaceId && channelSlug && <VoiceBar spaceId={spaceId} channelSlug={channelSlug} />}
 
       {/* Thumb-zone channel bar — tap to switch without leaving the conversation. */}
       <button
