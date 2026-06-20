@@ -1,9 +1,17 @@
 /**
- * Generate Nimue's Android launcher icons + web favicon from
- * resources/source-crest.png, using the project's existing adaptive-icon wiring
- * (mipmap-anydpi-v26 → @color/ic_launcher_background + @mipmap/ic_launcher_foreground).
+ * Generate Nimue's Android launcher icons + web favicon from a source crest,
+ * using the project's existing adaptive-icon wiring (mipmap-anydpi-v26 →
+ * @color/ic_launcher_background + @mipmap/ic_launcher_foreground).
  *
  *   node scripts/generate-icons.mjs && npx cap sync android
+ *
+ * Default = the canonical The Angel OS emblem. The source is overridable to
+ * WHITE-LABEL a build for a specific Core endeavor/portal (build-time branding):
+ *   ICON_SRC=resources/my-crest.png node scripts/generate-icons.mjs
+ *   node scripts/generate-icons.mjs resources/my-crest.png
+ * Note: an Android launcher icon is fixed at install time — runtime "inherit the
+ * connected endeavor's branding" is a separate in-app theming concern (splash,
+ * header, accent pulled from Core), not this generator.
  *
  * Emits per density (mdpi…xxxhdpi):
  *   ic_launcher_foreground.png  — crest on transparency, centered in the adaptive
@@ -23,7 +31,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const SRC = resolve(ROOT, 'resources/source-crest.png')
+const DEFAULT_SRC = 'resources/TheAngelOS_TransparentSocial.png'
+const SRC = resolve(ROOT, process.env.ICON_SRC || process.argv[2] || DEFAULT_SRC)
 const RES = resolve(ROOT, 'android/app/src/main/res')
 const BG = '#0C1019' // matches values/ic_launcher_background.xml
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 }

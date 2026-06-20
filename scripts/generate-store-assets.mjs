@@ -10,7 +10,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const SRC = resolve(ROOT, 'resources/source-crest.png')
+const SRC = resolve(ROOT, process.env.ICON_SRC || process.argv[2] || 'resources/TheAngelOS_TransparentSocial.png')
 const OUT = resolve(ROOT, 'resources/store')
 const BG = '#0C1019'
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 }
@@ -45,7 +45,7 @@ await mkdir(OUT, { recursive: true })
     <rect x="0" y="0" width="${W}" height="8" fill="#f5a623" opacity="0.85"/>
     <rect x="56" y="120" width="70" height="14" rx="7" fill="#cc99cc"/>
     <text x="56" y="270" font-family="Segoe UI, Arial, sans-serif" font-size="104" font-weight="800" letter-spacing="10" fill="#f5a623">NIMUE</text>
-    <text x="60" y="320" font-family="Segoe UI, Arial, sans-serif" font-size="30" letter-spacing="4" fill="#cc99cc">ANGEL OS · HANDHELD CLIENT</text>
+    <text x="60" y="320" font-family="Segoe UI, Arial, sans-serif" font-size="30" letter-spacing="4" fill="#cc99cc">THE ANGEL OS · HANDHELD CLIENT</text>
     <text x="60" y="372" font-family="Segoe UI, Arial, sans-serif" font-size="24" letter-spacing="1" fill="#9fb0d0">Spaces · LEO · the Library</text>
   </svg>`
   await sharp(Buffer.from(svg))
