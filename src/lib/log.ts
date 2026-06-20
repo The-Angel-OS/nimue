@@ -17,6 +17,7 @@
  * @see angels-os/src/endpoints/client-error.ts
  */
 import { apiFetch } from './payload-client'
+import { dispatch } from './events'
 
 export interface ClientErrorInput {
   /** Stable source tag, e.g. 'nimue/voice' or 'nimue/chat'. */
@@ -29,6 +30,8 @@ export interface ClientErrorInput {
   url?: string
   /** Space context, so Core can resolve the tenant and route to its AI Bus. */
   spaceId?: string | number
+  /** Pop a visible toast too (default true). Set false for noisy/expected errors. */
+  toast?: boolean
 }
 
 /** Normalize any thrown value into a { message, details } pair. */
@@ -53,6 +56,16 @@ export async function logClientError(input: ClientErrorInput): Promise<void> {
   // Local first — always visible even if the network call can't land.
   // eslint-disable-next-line no-console
   console.error(`[${input.source}] ${input.message}`, input.details || '')
+  // Surface a visible toast so failures are readily seen (the "bubble up" rule).
+  if (input.toast !== false && typeof window !== 'undefined') {
+    void dispatch({
+      type: 'error.logged',
+      actor: 'system',
+      source: 'nimue',
+      payload: { source: input.source, message: input.message },
+      status: 'failed',
+    }).catch(() => {})
+  }
   try {
     await apiFetch('/api/log-ops/client-error', {
       method: 'POST',

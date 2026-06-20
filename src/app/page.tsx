@@ -15,6 +15,8 @@ export default function BridgePage() {
   const [platform, setPlatform] = useState('web')
   const [date, setDate] = useState('—')
   const [lastChannel, setLastChannel] = useState<string>('')
+  const [version, setVersion] = useState<string>('')
+  const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
 
   useEffect(() => {
     setDate(stardate())
@@ -29,6 +31,24 @@ export default function BridgePage() {
       .catch(() => setPlatform('web'))
     // Restore the saved bearer token for the active enterprise (if any).
     import('@/lib/auth').then(({ hydrateToken }) => hydrateToken()).catch(() => {})
+    // Version stamp — so we know on sight whether a rev actually landed.
+    import('@capacitor/app')
+      .then(({ App }) => App.getInfo())
+      .then((i) => setVersion(`v${i.version} (${i.build})`))
+      .catch(() => setVersion(''))
+    // Connection identity — which Endeavor/portal this client is bound to.
+    import('@/lib/payload-client')
+      .then(({ getCurrentEnterprise }) => {
+        const e = getCurrentEnterprise()
+        let host = e.baseUrl
+        try {
+          host = new URL(e.baseUrl).host
+        } catch {
+          /* keep raw */
+        }
+        setConn({ name: e.name, host })
+      })
+      .catch(() => setConn(null))
   }, [])
 
   // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
@@ -94,7 +114,7 @@ export default function BridgePage() {
           NIMUE
         </h1>
         <p style={{ marginTop: 6, fontSize: '0.72rem', letterSpacing: '0.3em', color: 'var(--lcars-blue)' }}>
-          STARFLEET CLIENT · ANGEL OS
+          STARFLEET CLIENT · THE ANGEL OS
         </p>
       </div>
 
@@ -122,6 +142,35 @@ export default function BridgePage() {
         <span>{native ? `On Device · ${platform}` : 'Web Preview'}</span>
         <span style={{ color: 'var(--lcars-blue-deep)' }}>·</span>
         <span>Stardate {date}</span>
+        {version && (
+          <>
+            <span style={{ color: 'var(--lcars-blue-deep)' }}>·</span>
+            <span style={{ color: 'var(--lcars-amber)' }}>{version}</span>
+          </>
+        )}
+      </div>
+
+      {/* Connection identity — which Endeavor/portal this client is bound to. */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: '0.6rem',
+          letterSpacing: '0.12em',
+          color: 'var(--lcars-text-muted)',
+        }}
+      >
+        <span style={{ color: 'var(--lcars-green)' }}>⇄</span>
+        {conn ? (
+          <span>
+            <span style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{conn.name}</span>
+            <span style={{ color: 'var(--lcars-blue-deep)' }}> · </span>
+            {conn.host}
+          </span>
+        ) : (
+          <span>No endeavor connected</span>
+        )}
       </div>
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(82vw, 320px)' }}>

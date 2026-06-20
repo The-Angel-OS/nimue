@@ -29,6 +29,11 @@ function describe(e: AppEvent): Toast | null {
     if (e.status === 'synced') return { id: e.id, text: `${n ?? ''} photo${n === 1 ? '' : 's'} posted`, tone: 'ok' }
     if (e.status === 'failed') return { id: e.id, text: 'Post failed — saved to retry', tone: 'bad' }
   }
+  // Any logged error surfaces as a red toast so failures are readily visible.
+  if (e.type === 'error.logged') {
+    const msg = (e.payload as { message?: string })?.message || 'Something went wrong'
+    return { id: e.id, text: msg.length > 140 ? `${msg.slice(0, 140)}…` : msg, tone: 'bad' }
+  }
   return null
 }
 
