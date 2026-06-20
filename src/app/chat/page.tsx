@@ -130,6 +130,21 @@ function ChatInner() {
     return true
   }
 
+  // Persist the last-viewed channel from the CHAT page itself — the single source
+  // of truth. Entering a channel via the channels list used a plain <Link> that
+  // never updated nimue.lastChannel, so Resume kept reopening whatever `browse`
+  // last stored (the #Page:Home default). Writing it here covers every entry path.
+  useEffect(() => {
+    if (!spaceId || !channelSlug) return
+    try {
+      const url = `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}&space_name=${encodeURIComponent(spaceName)}`
+      window.localStorage.setItem('nimue.lastChannel', url)
+      window.localStorage.setItem('nimue.lastSpace', spaceId)
+    } catch {
+      /* ignore */
+    }
+  }, [spaceId, channelSlug, channelName, spaceName])
+
   useEffect(() => {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
     ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
