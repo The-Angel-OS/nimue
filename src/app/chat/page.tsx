@@ -2,8 +2,8 @@
 
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { loadChannelHistory, sendChannelMessage, type ChannelMsg } from '@/lib/channels'
+import { useSearchParams, useRouter } from 'next/navigation'
+import { loadChannelHistory, sendChannelMessage, listChannels, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
@@ -67,7 +67,28 @@ function ChatInner() {
   const [loaded, setLoaded] = useState(false)
   const [newCount, setNewCount] = useState(0)
   const [reported, setReported] = useState<Set<string | number>>(new Set())
+  const [switcher, setSwitcher] = useState(false)
+  const [channels, setChannels] = useState<Channel[] | null>(null)
   const meRef = useRef<string | undefined>(undefined)
+  const router = useRouter()
+
+  // Lazy-load the space's channels the first time the switcher opens.
+  function openSwitcher() {
+    setSwitcher(true)
+    if (channels == null && spaceId) {
+      listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
+    }
+  }
+
+  // Swap channel in place — no "navigate up and back". URL change re-runs the
+  // load/poll effects; lastChannel persistence (above) follows automatically.
+  function switchTo(c: Channel) {
+    setSwitcher(false)
+    if (c.slug === channelSlug) return
+    router.replace(
+      `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(c.slug)}&name=${encodeURIComponent(c.name)}&space_name=${encodeURIComponent(spaceName)}`,
+    )
+  }
 
   // Report a message for moderator review (Google UGC-policy: users can report
   // content). Posts to Core, which records it + escalates to a human moderator.
@@ -299,7 +320,7 @@ function ChatInner() {
         <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
           ‹ {spaceName.toUpperCase() || 'CHANNELS'}
         </Link>
-        <h1 style={{ marginTop: 4, fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)' }}># {channelName}</h1>
+        <button type="button" onClick={openSwitcher} style={{ marginTop: 4, padding: 0, border: 'none', background: 'transparent', fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)', cursor: 'pointer', textAlign: 'left' }} aria-label="Switch channel"># {channelName} <span style={{ fontSize: '0.7rem', color: 'var(--lcars-text-muted)' }}>▾</span></button>
       </header>
 
       <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10, position: 'relative' }}>
@@ -400,6 +421,101 @@ function ChatInner() {
           ))}
         </div>
       )}
+
+      {/* Channel quick-switcher (slide-up bottom sheet) — thumb-zone, one-handed. */}
+      {switcher && (
+        <div
+          onClick={() => setSwitcher(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(0,0,0,0.55)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'rgba(14,16,28,0.98)',
+              borderTop: '1px solid rgba(153,204,255,0.18)',
+              borderRadius: '18px 18px 0 0',
+              maxHeight: '62vh',
+              display: 'flex',
+              flexDirection: 'column',
+              paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+              boxShadow: '0 -12px 40px rgba(0,0,0,0.5)',
+              animation: 'nimueSheetUp 180ms ease-out',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '0.6rem 0 0.3rem' }}>
+              <div style={{ width: 40, height: 4, borderRadius: 999, background: 'rgba(153,204,255,0.3)' }} />
+            </div>
+            <div style={{ padding: '0.2rem 1.1rem 0.5rem', fontSize: '0.55rem', letterSpacing: '0.18em', color: 'var(--lcars-text-muted)' }}>
+              {spaceName.toUpperCase() || 'CHANNELS'}
+            </div>
+            <div style={{ overflowY: 'auto', padding: '0 0.6rem 0.4rem' }}>
+              {channels == null ? (
+                <p style={{ padding: '1rem 0.6rem', fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>Loading channels…</p>
+              ) : channels.length === 0 ? (
+                <p style={{ padding: '1rem 0.6rem', fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>No channels here.</p>
+              ) : (
+                channels.map((c) => {
+                  const active = c.slug === channelSlug
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => switchTo(c)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '0.85rem 0.9rem',
+                        marginBottom: 2,
+                        borderRadius: 12,
+                        border: 'none',
+                        background: active ? 'rgba(68,136,204,0.18)' : 'transparent',
+                        color: active ? 'var(--lcars-blue)' : '#e8ecff',
+                        fontSize: '0.95rem',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span style={{ fontSize: '1rem', color: active ? 'var(--lcars-blue)' : 'var(--lcars-text-muted)' }}>#</span>
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+                      {active && <span style={{ fontSize: '0.7rem', color: 'var(--lcars-blue)' }}>●</span>}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>
+          <style>{`@keyframes nimueSheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}`}</style>
+        </div>
+      )}
+
+      {/* Thumb-zone channel bar — tap to switch without leaving the conversation. */}
+      <button
+        type="button"
+        onClick={openSwitcher}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          width: '100%',
+          padding: '0.4rem 1rem',
+          border: 'none',
+          borderTop: '1px solid rgba(153,204,255,0.10)',
+          background: 'rgba(10,10,20,0.9)',
+          color: 'var(--lcars-blue)',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+        }}
+        aria-label="Switch channel"
+      >
+        <span style={{ fontSize: '0.66rem', color: 'var(--lcars-text-muted)' }}>▾</span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}># {channelName}</span>
+        <span style={{ marginLeft: 'auto', fontSize: '0.55rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>SWITCH</span>
+      </button>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '0.6rem 0.8rem', paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(153,204,255,0.12)', background: 'rgba(10,10,20,0.9)' }}>
         <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--lcars-green)', background: 'transparent', color: 'var(--lcars-green)', fontSize: '1.25rem', cursor: busy ? 'wait' : 'pointer' }} aria-label="Camera">＋</button>
