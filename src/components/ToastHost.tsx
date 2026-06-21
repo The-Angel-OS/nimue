@@ -71,7 +71,7 @@ export default function ToastHost() {
 
   if (toasts.length === 0) return null
   return (
-    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 16, zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '0 12px', pointerEvents: 'none' }}>
+    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(66px + env(safe-area-inset-bottom))', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '0 12px', pointerEvents: 'none' }}>
       {toasts.map((t) => (
         <div
           key={t.id}

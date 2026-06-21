@@ -8,6 +8,7 @@ import { sendChannelMessage } from '@/lib/channels'
 import { isAuthed, hydrateToken } from '@/lib/auth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 import { MsgImages } from '@/components/MsgImage'
+import { logClientError, describeError } from '@/lib/log'
 
 interface ChatMsg {
   id: string
@@ -119,9 +120,12 @@ export default function LeoPage() {
       const blobs = await pickPhotos(source)
       setPending((p) => [...p, ...blobs.map((b) => ({ blob: b, preview: URL.createObjectURL(b) }))])
     } catch (e) {
-      // user cancel is common — only surface real errors
-      const msg = e instanceof Error ? e.message : String(e)
-      if (!/cancel/i.test(msg)) setErr(msg)
+      // user cancel is common — only surface (and log) real errors
+      const { message, details } = describeError(e)
+      if (!/cancel/i.test(message)) {
+        setErr(message)
+        void logClientError({ source: 'nimue/leo', message: `Attach failed: ${message}`, details, toast: true })
+      }
     }
   }
 
@@ -180,7 +184,18 @@ export default function LeoPage() {
       setMsgs((m) => [...m, { id: `l${Date.now()}`, role: 'leo', text: reply.text || '…', images: reply.images }])
       scrollToBottom()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'LEO error')
+      // Bubble up: show the user a message AND post to Core's central error log
+      // (logError → application-logs + AI Bus + Gotify), so a silent image-submit
+      // failure is never invisible to Leo/Scotty again.
+      const { message, details } = describeError(e)
+      setErr(message)
+      void logClientError({
+        source: 'nimue/leo',
+        message: `LEO submit failed: ${message}`,
+        details,
+        spaceId: channelRef.current?.spaceId,
+        toast: true,
+      })
     } finally {
       setBusy(false)
       setStatus(null)
