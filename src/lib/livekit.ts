@@ -12,7 +12,14 @@
  *
  * @see angels-os/src/endpoints/livekit-token.ts
  */
-import { Room, RoomEvent, type RemoteParticipant } from 'livekit-client'
+import {
+  Room,
+  RoomEvent,
+  Track,
+  type RemoteParticipant,
+  type Participant,
+  type TrackPublication,
+} from 'livekit-client'
 import { apiFetch } from './payload-client'
 
 export type VoiceErrorReason = 'unauthenticated' | 'forbidden' | 'unconfigured' | 'mic_denied' | 'failed'
@@ -94,5 +101,71 @@ export function peerCount(room: Room): number {
   return room.remoteParticipants.size
 }
 
-export { Room, RoomEvent }
-export type { RemoteParticipant }
+/**
+ * Toggle the local camera. Returns the new enabled state. The first enable
+ * triggers the WebView getUserMedia(video) → native CAMERA permission prompt
+ * (handled in MainActivity). Throws VoiceError('mic_denied') on a denied cam so
+ * the UI can surface "camera blocked" distinctly.
+ */
+export async function setCameraEnabled(room: Room, enabled: boolean): Promise<boolean> {
+  try {
+    await room.localParticipant.setCameraEnabled(enabled)
+    return enabled
+  } catch (e) {
+    const denied = /denied|permission|NotAllowed|NotFound/i.test(describe(e))
+    throw new VoiceError(denied ? 'mic_denied' : 'failed', 'mic', `Camera toggle failed: ${describe(e)}`, e)
+  }
+}
+
+/** Flip between front/back camera (no-op if only one camera). */
+export async function switchCamera(room: Room): Promise<void> {
+  const pub = room.localParticipant.getTrackPublication(Track.Source.Camera)
+  const track = pub?.videoTrack
+  if (!track) return
+  try {
+    const devices = await Room.getLocalDevices('videoinput')
+    if (devices.length < 2) return
+    const current = track.mediaStreamTrack.getSettings().deviceId
+    const next = devices.find((d) => d.deviceId !== current) ?? devices[0]
+    await track.restartTrack({ deviceId: { exact: next.deviceId } })
+  } catch {
+    /* single camera / restart unsupported — leave as is */
+  }
+}
+
+/** A normalized view of a participant for the call grid. */
+export interface ParticipantView {
+  identity: string
+  name: string
+  isLocal: boolean
+  isSpeaking: boolean
+  audioLevel: number
+  micEnabled: boolean
+  /** The camera video track publication, if publishing video. */
+  cameraPub?: TrackPublication
+}
+
+function micOn(p: Participant): boolean {
+  const pub = p.getTrackPublication(Track.Source.Microphone)
+  return Boolean(pub && !pub.isMuted && pub.track)
+}
+
+/** Snapshot every participant (local first) for rendering the call grid. */
+export function participantViews(room: Room): ParticipantView[] {
+  const toView = (p: Participant, isLocal: boolean): ParticipantView => ({
+    identity: p.identity,
+    name: p.name || p.identity,
+    isLocal,
+    isSpeaking: p.isSpeaking,
+    audioLevel: p.audioLevel,
+    micEnabled: micOn(p),
+    cameraPub: p.getTrackPublication(Track.Source.Camera),
+  })
+  return [
+    toView(room.localParticipant, true),
+    ...Array.from(room.remoteParticipants.values()).map((p) => toView(p, false)),
+  ]
+}
+
+export { Room, RoomEvent, Track }
+export type { RemoteParticipant, Participant, TrackPublication }

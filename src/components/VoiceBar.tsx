@@ -13,6 +13,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { getVoiceToken, joinVoiceRoom, RoomEvent, VoiceError, type Room, type VoiceErrorReason } from '@/lib/livekit'
 import { logClientError, describeError } from '@/lib/log'
+import { CallStage } from './CallStage'
 
 type Phase = 'idle' | 'connecting' | 'live'
 
@@ -24,10 +25,9 @@ const ERR_TEXT: Record<VoiceErrorReason, string> = {
   failed: 'Could not connect — try again',
 }
 
-export function VoiceBar({ spaceId, channelSlug }: { spaceId: string; channelSlug: string }) {
+export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: string; channelSlug: string; channelName?: string }) {
   const [phase, setPhase] = useState<Phase>('idle')
-  const [peers, setPeers] = useState(0)
-  const [muted, setMuted] = useState(false)
+  const [room, setRoom] = useState<Room | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const roomRef = useRef<Room | null>(null)
 
@@ -44,19 +44,14 @@ export function VoiceBar({ spaceId, channelSlug }: { spaceId: string; channelSlu
     setPhase('connecting')
     try {
       const t = await getVoiceToken(spaceId, channelSlug)
-      const room = await joinVoiceRoom(t)
-      roomRef.current = room
-      const sync = () => setPeers(room.remoteParticipants.size)
-      room
-        .on(RoomEvent.ParticipantConnected, sync)
-        .on(RoomEvent.ParticipantDisconnected, sync)
-        .on(RoomEvent.Disconnected, () => {
-          roomRef.current = null
-          setPhase('idle')
-          setPeers(0)
-          setMuted(false)
-        })
-      sync()
+      const joined = await joinVoiceRoom(t)
+      roomRef.current = joined
+      joined.on(RoomEvent.Disconnected, () => {
+        roomRef.current = null
+        setRoom(null)
+        setPhase('idle')
+      })
+      setRoom(joined)
       setPhase('live')
     } catch (e) {
       setPhase('idle')
@@ -76,31 +71,12 @@ export function VoiceBar({ spaceId, channelSlug }: { spaceId: string; channelSlu
     }
   }
 
-  async function toggleMute() {
-    const room = roomRef.current
-    if (!room) return
-    const next = !muted
-    await room.localParticipant.setMicrophoneEnabled(!next)
-    setMuted(next)
-  }
-
   function leave() {
     roomRef.current?.disconnect()
   }
 
-  if (phase === 'live') {
-    return (
-      <div style={barStyle}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--lcars-green)', fontWeight: 700 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--lcars-green)', animation: 'lcars-heartbeat 2s ease-in-out infinite' }} />
-          In voice · {peers + 1}
-        </span>
-        <button type="button" onClick={toggleMute} style={pillBtn(muted ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.4)')}>
-          {muted ? '🔇 Unmute' : '🎙 Mute'}
-        </button>
-        <button type="button" onClick={leave} style={pillBtn('var(--lcars-red)')}>Leave</button>
-      </div>
-    )
+  if (phase === 'live' && room) {
+    return <CallStage room={room} channelName={channelName || channelSlug} onLeave={leave} />
   }
 
   return (

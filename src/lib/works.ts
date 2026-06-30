@@ -56,6 +56,13 @@ export interface WorkPage {
   title: string | null
   slug: string
   text: string
+  /** Book hierarchy (collection-of-books works, e.g. scripture). Null on flat
+   *  single-book works. When present, the reader groups pages by book into a
+   *  Book → Chapter navigation. */
+  book?: string | null
+  bookName?: string | null
+  chapter?: number | null
+  ref?: string | null
 }
 
 export interface WorkLink {

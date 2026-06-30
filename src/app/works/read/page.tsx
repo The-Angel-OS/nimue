@@ -230,21 +230,86 @@ function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; act
   )
 }
 
+/**
+ * Resolve a page's (bookName, chapter) — prefer the explicit hierarchy fields
+ * (post-deploy getWorkJson), else parse the title "Genesis 1" → ("Genesis", 1).
+ * Returns null bookName for flat single-book works so the reader stays 2-level.
+ */
+function pageBook(pg: WorkPage): { bookName: string | null; chapter: number | null } {
+  if (pg.bookName) return { bookName: pg.bookName, chapter: pg.chapter ?? null }
+  const t = pg.title?.trim()
+  if (t) {
+    // Trailing integer = chapter; everything before it = book name (handles
+    // "1 Kings 3", "Song of Solomon 2", "Genesis 1").
+    const m = t.match(/^(.*?)\s+(\d+)$/)
+    if (m) return { bookName: m[1].trim(), chapter: Number(m[2]) }
+  }
+  return { bookName: null, chapter: null }
+}
+
+interface BookGroup {
+  name: string
+  /** Global page indices belonging to this book, in order. */
+  indices: number[]
+}
+
 function BookReader({ work }: { work: WorkDetail }) {
   const pages: WorkPage[] = work.pages || []
   const [idx, setIdx] = useState(0)
-  const p = pages[idx]
 
-  // Scroll to top when turning the page.
+  // Group pages into books (collection-of-books works). If nothing groups (a flat
+  // book), `books` has a single anonymous group and we render the legacy strip.
+  const books = useMemo<BookGroup[]>(() => {
+    const groups: BookGroup[] = []
+    const byName = new Map<string, BookGroup>()
+    pages.forEach((pg, i) => {
+      const { bookName } = pageBook(pg)
+      const key = bookName || ''
+      let g = byName.get(key)
+      if (!g) { g = { name: bookName || work.title, indices: [] }; byName.set(key, g); groups.push(g) }
+      g.indices.push(i)
+    })
+    return groups
+  }, [pages, work.title])
+
+  const isCollection = books.length > 1
+  const activeBookIdx = isCollection ? books.findIndex((b) => b.indices.includes(idx)) : 0
+  const activeBook = books[activeBookIdx] ?? books[0]
+
   useEffect(() => { window.scrollTo({ top: 0 }) }, [idx])
 
   if (!pages.length) return null
 
+  const p = pages[idx]
   const label = (pg: WorkPage, i: number) => pg.title?.trim() || `${i + 1}`
+  // Within a collection, chapter chips show just the chapter number (the book is
+  // already chosen above), keeping the strip short instead of 1189 long.
+  const chapterLabel = (gi: number) => {
+    const { chapter } = pageBook(pages[gi])
+    return chapter != null ? String(chapter) : label(pages[gi], gi)
+  }
 
   return (
     <>
-      <Chips items={pages.map(label)} activeIdx={idx} onPick={setIdx} />
+      {isCollection && (
+        <>
+          {/* Level 1 — book picker */}
+          <Chips
+            items={books.map((b) => b.name)}
+            activeIdx={activeBookIdx}
+            onPick={(bi) => setIdx(books[bi].indices[0])}
+          />
+          {/* Level 2 — chapters within the selected book */}
+          <Chips
+            items={activeBook.indices.map(chapterLabel)}
+            activeIdx={Math.max(0, activeBook.indices.indexOf(idx))}
+            onPick={(ci) => setIdx(activeBook.indices[ci])}
+          />
+        </>
+      )}
+      {!isCollection && (
+        <Chips items={pages.map(label)} activeIdx={idx} onPick={setIdx} />
+      )}
 
       {p && (
         <section style={{ padding: '0 1.1rem' }}>
@@ -259,7 +324,7 @@ function BookReader({ work }: { work: WorkDetail }) {
       <ReaderNav
         prevLabel={idx > 0 ? label(pages[idx - 1], idx - 1) : null}
         nextLabel={idx < pages.length - 1 ? label(pages[idx + 1], idx + 1) : null}
-        position={`${idx + 1} / ${pages.length}`}
+        position={isCollection && activeBook ? `${activeBook.name} · ${idx + 1}/${pages.length}` : `${idx + 1} / ${pages.length}`}
         onPrev={() => setIdx((i) => Math.max(0, i - 1))}
         onNext={() => setIdx((i) => Math.min(pages.length - 1, i + 1))}
       />

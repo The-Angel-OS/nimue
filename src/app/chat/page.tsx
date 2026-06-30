@@ -528,7 +528,7 @@ function ChatInner() {
       )}
 
       {/* Voice for this channel — fail-soft when the node has no LiveKit. */}
-      {spaceId && channelSlug && <VoiceBar spaceId={spaceId} channelSlug={channelSlug} />}
+      {spaceId && channelSlug && <VoiceBar spaceId={spaceId} channelSlug={channelSlug} channelName={channelName} />}
 
       {/* Thumb-zone channel bar — tap to switch without leaving the conversation. */}
       <button
