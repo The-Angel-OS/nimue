@@ -42,7 +42,8 @@ html,
 body {
   background: var(--lcars-dark-bg);
   color: #e8ecff;
-  font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  /* Match Core's body font (Geist Sans). Falls back to the system UI stack. */
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   /* respect device notches / status bar */
