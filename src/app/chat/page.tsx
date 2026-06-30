@@ -8,10 +8,13 @@ import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
 import '@/lib/reflexes'
+import { installCortex } from '@/lib/cortex'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
+import { MessageActions } from '@/components/MessageActions'
+import { useDictation } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
 const railTop = (
@@ -72,6 +75,12 @@ function ChatInner() {
   const [channels, setChannels] = useState<Channel[] | null>(null)
   const meRef = useRef<string | undefined>(undefined)
   const router = useRouter()
+
+  // Speak-to-record: append the recognized transcript to whatever's typed.
+  const { listening, supported: dictationSupported, toggle: toggleDictation } = useDictation((heard) => {
+    setInput((prev) => (prev ? `${prev} ${heard}` : heard))
+    wake()
+  })
 
   // Lazy-load the space's channels the first time the switcher opens.
   function openSwitcher() {
@@ -169,6 +178,7 @@ function ChatInner() {
 
   useEffect(() => {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
+    installCortex() // wake Nimue's cortex (borrowed mind) — idempotent, post-auth
     ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
     if (!spaceId || !channelSlug) return
     loadChannelHistory(spaceId, channelSlug)
@@ -358,26 +368,28 @@ function ChatInner() {
                   {m.text}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
-                {!isMe && !m.isAgent && (
-                  <button
-                    type="button"
-                    onClick={() => reportMsg(m.id)}
-                    disabled={reported.has(m.id)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: '2px 6px',
-                      marginTop: 2,
-                      fontSize: '0.55rem',
-                      letterSpacing: '0.08em',
-                      color: reported.has(m.id) ? 'var(--lcars-amber)' : 'var(--chat-name-muted)',
-                      cursor: reported.has(m.id) ? 'default' : 'pointer',
-                      opacity: reported.has(m.id) ? 0.9 : 0.5,
-                    }}
-                  >
-                    {reported.has(m.id) ? '⚑ Reported' : '⚑ Report'}
-                  </button>
-                )}
+                <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {m.text && <MessageActions text={m.text} />}
+                  {!isMe && !m.isAgent && (
+                    <button
+                      type="button"
+                      onClick={() => reportMsg(m.id)}
+                      disabled={reported.has(m.id)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: '2px 6px',
+                        fontSize: '0.55rem',
+                        letterSpacing: '0.08em',
+                        color: reported.has(m.id) ? 'var(--lcars-amber)' : 'var(--chat-name-muted)',
+                        cursor: reported.has(m.id) ? 'default' : 'pointer',
+                        opacity: reported.has(m.id) ? 0.9 : 0.5,
+                      }}
+                    >
+                      {reported.has(m.id) ? '⚑ Reported' : '⚑ Report'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )
@@ -544,14 +556,96 @@ function ChatInner() {
         <span style={{ marginLeft: 'auto', fontSize: '0.55rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>SWITCH</span>
       </button>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '0.6rem 0.8rem', paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(153,204,255,0.12)', background: 'rgba(10,10,20,0.9)' }}>
-        <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: '50%', border: '1px solid var(--lcars-green)', background: 'transparent', color: 'var(--lcars-green)', fontSize: '1.25rem', cursor: busy ? 'wait' : 'pointer' }} aria-label="Camera">＋</button>
-        <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: '50%', border: '1px solid rgba(153,204,255,0.4)', background: 'transparent', color: 'var(--lcars-blue)', fontSize: '1.05rem', cursor: busy ? 'wait' : 'pointer' }} aria-label="Pick from gallery">🖼</button>
-        <textarea value={input} onChange={(e) => { setInput(e.target.value); wake() }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} placeholder={`Message #${channelName}…`} rows={1} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="send" style={{ flex: 1, minWidth: 0, padding: '0.6rem 1rem', borderRadius: 18, resize: 'none', maxHeight: 120, lineHeight: 1.35, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.7)', color: '#e8ecff', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
-        <button type="button" onClick={send} disabled={busy || (!input.trim() && pending.length === 0)} style={{ width: 48, height: 42, flexShrink: 0, borderRadius: 999, border: 'none', background: busy || (!input.trim() && pending.length === 0) ? 'rgba(153,204,255,0.35)' : 'var(--lcars-blue)', color: '#0a0a14', fontSize: '1.1rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }} aria-label="Send">▸</button>
+      {/* Unified composer pill (Anthropic-style): controls grouped inside one
+          rounded container with the textarea, mic, and send. */}
+      <div style={{ padding: '0.5rem 0.7rem', paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(153,204,255,0.12)', background: 'rgba(10,10,20,0.9)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: 4,
+            padding: '0.3rem 0.4rem 0.3rem 0.5rem',
+            borderRadius: 22,
+            border: `1px solid ${listening ? 'var(--lcars-red)' : 'rgba(153,204,255,0.22)'}`,
+            background: 'rgba(17,17,34,0.7)',
+            transition: 'border-color 150ms',
+          }}
+        >
+          <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={composerIcon('var(--lcars-green)', busy)} aria-label="Camera">＋</button>
+          <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={composerIcon('var(--lcars-blue)', busy)} aria-label="Pick from gallery">🖼</button>
+          <textarea
+            value={input}
+            onChange={(e) => { setInput(e.target.value); wake() }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+            placeholder={listening ? 'Listening…' : `Message #${channelName}…`}
+            rows={1}
+            inputMode="text"
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            spellCheck
+            enterKeyHint="send"
+            style={{ flex: 1, minWidth: 0, padding: '0.5rem 0.4rem', resize: 'none', maxHeight: 120, lineHeight: 1.35, border: 'none', background: 'transparent', color: '#e8ecff', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none' }}
+          />
+          {dictationSupported && (
+            <button
+              type="button"
+              onClick={toggleDictation}
+              disabled={busy}
+              title={listening ? 'Stop dictation' : 'Speak to record'}
+              aria-label={listening ? 'Stop dictation' : 'Speak to record'}
+              style={{
+                ...composerIcon(listening ? 'var(--lcars-red)' : 'var(--lcars-blue)', busy),
+                background: listening ? 'rgba(204,68,68,0.16)' : 'transparent',
+                animation: listening ? 'lcars-heartbeat 1.4s ease-in-out infinite' : undefined,
+                fontSize: '1.05rem',
+              }}
+            >
+              🎙
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={send}
+            disabled={busy || (!input.trim() && pending.length === 0)}
+            style={{
+              width: 40,
+              height: 40,
+              flexShrink: 0,
+              borderRadius: '50%',
+              border: 'none',
+              background: busy || (!input.trim() && pending.length === 0) ? 'rgba(153,204,255,0.30)' : 'var(--lcars-blue)',
+              color: '#0a0a14',
+              fontSize: '1.15rem',
+              fontWeight: 700,
+              cursor: busy ? 'wait' : 'pointer',
+              transition: 'background 150ms',
+            }}
+            aria-label="Send"
+          >▸</button>
+        </div>
       </div>
     </main>
   )
+}
+
+/** Round composer control button (attach / gallery / mic) inside the pill. */
+function composerIcon(color: string, busy: boolean): React.CSSProperties {
+  return {
+    width: 38,
+    height: 38,
+    flexShrink: 0,
+    borderRadius: '50%',
+    border: 'none',
+    background: 'transparent',
+    color,
+    fontSize: '1.2rem',
+    lineHeight: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: busy ? 'wait' : 'pointer',
+    opacity: busy ? 0.5 : 1,
+  }
 }
 
 export default function ChatPage() {
