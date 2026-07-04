@@ -92,3 +92,38 @@ export async function getWork(soul: string): Promise<{ work: WorkDetail | null; 
   const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}${tenantQ}`)
   return { work: (r.data as any) ?? null, source: r.source, error: r.error }
 }
+
+// ── Daily Bread — GET /api/works-ops/daily ─────────────────────────────────
+// The deterministic 3-verses-a-day journey through the canon. Same date ⇒ same
+// verses on Core, Nimue, and every node. Cached via payloadFetch so today's
+// bread reads offline once fetched.
+
+export interface DailyBreadVerse {
+  v: number
+  t: string
+  ref: string | null
+  book: string | null
+  bookName: string | null
+  chapter: number | null
+  pageOrder: number
+}
+
+export interface DailyBread {
+  ok: boolean
+  soul: string
+  translation: string
+  date: string
+  dayNumber: number
+  /** Display reference, e.g. "Genesis 1:1–3". */
+  ref: string
+  verses: DailyBreadVerse[]
+  /** Deep-link target: the chapter page to open in the reader. */
+  page: { order: number; title: string | null } | null
+  progress: { totalVerses: number; percent: number }
+}
+
+export async function getDailyBread(soul = 'holy-bible'): Promise<{ bread: DailyBread | null; source: string; error?: string }> {
+  const r = await payloadFetch<DailyBread>(`/api/works-ops/daily?soul=${encodeURIComponent(soul)}`)
+  const bread = (r.data as any) ?? null
+  return { bread: bread?.ok ? bread : null, source: r.source, error: r.error }
+}

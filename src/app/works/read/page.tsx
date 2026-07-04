@@ -116,6 +116,9 @@ function ReaderInner() {
   const router = useRouter()
   const soulId = params.get('soul') || ''
   const docId = params.get('doc') || ''
+  // Deep-link into a book work's page by manifest `order` (e.g. Daily Bread →
+  // today's chapter). 0 = no target, open at the first page.
+  const pageOrder = Number(params.get('page') || 0)
 
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -173,7 +176,7 @@ function ReaderInner() {
           {work.type === 'document' ? (
             <DocumentReader work={work} activeDocId={activeDoc?.id} onSelect={selectDoc} />
           ) : (
-            <BookReader work={work} />
+            <BookReader work={work} initialPageOrder={pageOrder} />
           )}
         </>
       )}
@@ -253,9 +256,13 @@ interface BookGroup {
   indices: number[]
 }
 
-function BookReader({ work }: { work: WorkDetail }) {
+function BookReader({ work, initialPageOrder = 0 }: { work: WorkDetail; initialPageOrder?: number }) {
   const pages: WorkPage[] = work.pages || []
-  const [idx, setIdx] = useState(0)
+  const [idx, setIdx] = useState(() => {
+    if (!initialPageOrder) return 0
+    const i = pages.findIndex((p) => p.order === initialPageOrder)
+    return i >= 0 ? i : 0
+  })
 
   // Group pages into books (collection-of-books works). If nothing groups (a flat
   // book), `books` has a single anonymous group and we render the legacy strip.

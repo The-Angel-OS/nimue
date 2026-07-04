@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
+import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
   const now = new Date()
@@ -17,6 +18,7 @@ export default function BridgePage() {
   const [lastChannel, setLastChannel] = useState<string>('')
   const [version, setVersion] = useState<string>('')
   const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
+  const [bread, setBread] = useState<DailyBread | null>(null)
 
   useEffect(() => {
     setDate(stardate())
@@ -49,6 +51,11 @@ export default function BridgePage() {
         setConn({ name: e.name, host })
       })
       .catch(() => setConn(null))
+    // Daily Bread — today's three verses (offline-cached via payloadFetch).
+    import('@/lib/works')
+      .then(({ getDailyBread }) => getDailyBread())
+      .then((r) => setBread(r.bread))
+      .catch(() => setBread(null))
   }, [])
 
   // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
@@ -172,6 +179,41 @@ export default function BridgePage() {
           <span>No endeavor connected</span>
         )}
       </div>
+
+      {/* Daily Bread — the 3-verses-a-day journey through the canon. Tap → the
+          chapter in the reader. Renders nothing until (and unless) bread loads,
+          so the bridge is unchanged when offline with a cold cache. */}
+      {bread && bread.verses?.length > 0 && (
+        <Link
+          href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page ? `&page=${bread.page.order}` : ''}`}
+          style={{
+            display: 'block',
+            width: 'min(82vw, 320px)',
+            textAlign: 'left',
+            textDecoration: 'none',
+            border: '1px solid rgba(245,166,35,0.28)',
+            borderLeft: '4px solid var(--lcars-amber)',
+            borderRadius: '0 14px 14px 0',
+            padding: '0.65rem 0.85rem',
+            background: 'rgba(245,166,35,0.06)',
+            animation: 'lcars-fade-up 600ms ease-out both',
+          }}
+        >
+          <p style={{ fontSize: '0.56rem', letterSpacing: '0.22em', color: 'var(--lcars-amber)', fontWeight: 700 }}>
+            ✦ DAILY BREAD · {bread.ref.toUpperCase()}
+          </p>
+          <p style={{ marginTop: 5, fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--lcars-text, #e8e8f0)' }}>
+            {bread.verses.map((v) => (
+              <span key={`${v.pageOrder}:${v.v}`}>
+                <sup style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{v.v}</sup> {v.t}{' '}
+              </span>
+            ))}
+          </p>
+          <p style={{ marginTop: 5, fontSize: '0.54rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>
+            DAY {bread.dayNumber} · {bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸
+          </p>
+        </Link>
+      )}
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(82vw, 320px)' }}>
         {lastChannel && (
