@@ -1,119 +1,51 @@
 /**
- * events.ts — the local Event Loop spine. "Every action is processed."
+ * events.ts — Nimue's adapter over the shared Event Loop spine (@angel-os/brain).
  *
- * Every UI action becomes an AppEvent on ONE append-only local log. dispatch()
- * persists it BEFORE any side effect (the log is the offline outbox), then runs
- * synchronous reflexes (the cerebellum). The model/cortex is a separate opt-in
- * subscriber — NOT wired in slice 1, so this never touches the AI budget.
+ * The loop engine now lives in the portable package (one source of truth across
+ * Merlin, Nimue, Wear). This file is the ONLY Nimue-specific glue: it injects a
+ * Capacitor Preferences-backed EventStore and re-exports the same module-level
+ * API the app already uses (dispatch / registerReflex / subscribe / readEvents /
+ * updateEventStatus / appendEvent), so every existing import keeps working.
  *
- * See docs/EVENT_LOOP.md (Merlin) for the full design. Persistence is a capped
- * ring in Capacitor Preferences for now; swap to SQLite behind this API later.
+ * The cortex (model wake) is available via loop.registerCortex — see cortex.ts.
+ * See docs/EVENT_LOOP.md for the full design.
  */
 import { Preferences } from '@capacitor/preferences'
+import { EventLoop, type EventStore, type AppEvent, type NewEvent } from '@angel-os/brain'
+
+export type { AppEvent, NewEvent } from '@angel-os/brain'
 
 const KEY = 'nimue.eventlog'
-const CAP = 500
 
-export interface AppEvent {
-  /** Monotonic, sortable — ordering + dedupe on replay. */
-  id: string
-  ts: number
-  /** "photo.posted" | "enterprise.locked" | "channel.opened" | … */
-  type: string
-  actor: string
-  /** Which body emitted it — "nimue" | "merlin" | "core". */
-  source: string
-  payload: unknown
-  status?: 'local' | 'syncing' | 'synced' | 'failed'
-}
-
-export type NewEvent = Omit<AppEvent, 'id' | 'ts'>
-
-let cache: AppEvent[] | null = null
-let seq = 0
-const reflexes = new Map<string, Array<(e: AppEvent) => void>>()
-const listeners = new Set<() => void>()
-
-/** Subscribe to any change in the log (append or status update). Returns an unsubscribe. */
-export function subscribe(fn: () => void): () => void {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
-}
-
-function emitChange(): void {
-  for (const fn of listeners) {
+/** Capacitor Preferences-backed persistence for the ring log. */
+const capacitorStore: EventStore = {
+  async get() {
     try {
-      fn()
+      const { value } = await Preferences.get({ key: KEY })
+      return value ?? null
     } catch {
-      /* a listener must never break the loop */
+      return null
     }
-  }
-}
-
-async function load(): Promise<AppEvent[]> {
-  if (cache) return cache
-  try {
-    const { value } = await Preferences.get({ key: KEY })
-    cache = value ? (JSON.parse(value) as AppEvent[]) : []
-  } catch {
-    cache = []
-  }
-  return cache
-}
-
-async function persist(list: AppEvent[]): Promise<void> {
-  try {
-    await Preferences.set({ key: KEY, value: JSON.stringify(list) })
-  } catch {
-    /* best-effort; the in-memory cache still reflects state this session */
-  }
-}
-
-/** Register a cerebellum reflex for an event type. Sync, no network. */
-export function registerReflex(type: string, fn: (e: AppEvent) => void): void {
-  const arr = reflexes.get(type) ?? []
-  arr.push(fn)
-  reflexes.set(type, arr)
-}
-
-/** Append + persist an event. Returns the stamped record. */
-export async function appendEvent(input: NewEvent): Promise<AppEvent> {
-  const list = await load()
-  const ts = Date.now()
-  const e: AppEvent = { status: 'local', ...input, id: `${ts}-${seq++}`, ts }
-  list.push(e)
-  if (list.length > CAP) list.splice(0, list.length - CAP)
-  await persist(list)
-  emitChange()
-  return e
-}
-
-/** The loop: persist BEFORE side effects, then fire reflexes synchronously. */
-export async function dispatch(input: NewEvent): Promise<AppEvent> {
-  const e = await appendEvent(input)
-  for (const fn of reflexes.get(e.type) ?? []) {
+  },
+  async set(value: string) {
     try {
-      fn(e)
+      await Preferences.set({ key: KEY, value })
     } catch {
-      /* a reflex must never break the dispatch */
+      /* best-effort */
     }
-  }
-  return e
+  },
 }
 
-/** Newest-first slice of the log — the perception stream view. */
-export async function readEvents(limit = 100): Promise<AppEvent[]> {
-  const list = await load()
-  return list.slice(-limit).reverse()
-}
+/** The one Event Loop instance for this body. */
+export const loop = new EventLoop({ store: capacitorStore, cap: 500 })
 
-/** Reconcile an event's lifecycle (e.g. syncing → synced/failed). */
-export async function updateEventStatus(id: string, status: AppEvent['status']): Promise<void> {
-  const list = await load()
-  const ev = list.find((x) => x.id === id)
-  if (ev) {
-    ev.status = status
-    await persist(list)
-    emitChange()
-  }
-}
+// ── Module-level API (unchanged surface for the rest of the app) ──────────────
+
+export const subscribe = (fn: () => void): (() => void) => loop.subscribe(fn)
+export const registerReflex = (type: string, fn: (e: AppEvent) => void): void =>
+  loop.registerReflex(type, fn)
+export const appendEvent = (input: NewEvent): Promise<AppEvent> => loop.appendEvent(input)
+export const dispatch = (input: NewEvent): Promise<AppEvent> => loop.dispatch(input)
+export const readEvents = (limit = 100): Promise<AppEvent[]> => loop.readEvents(limit)
+export const updateEventStatus = (id: string, status: AppEvent['status']): Promise<void> =>
+  loop.updateEventStatus(id, status)

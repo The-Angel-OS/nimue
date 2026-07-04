@@ -80,7 +80,7 @@ function ChatInner() {
   const { listening, supported: dictationSupported, toggle: toggleDictation } = useDictation((heard) => {
     setInput((prev) => (prev ? `${prev} ${heard}` : heard))
     wake()
-  })
+  }, { spaceId })
 
   // Lazy-load the space's channels the first time the switcher opens.
   function openSwitcher() {

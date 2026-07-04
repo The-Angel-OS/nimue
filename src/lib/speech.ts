@@ -13,6 +13,7 @@
  * first-class in-app mic matches the standard assistant UX (Anthropic-style).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { logClientError } from './log'
 
 // ── Text-to-speech ──────────────────────────────────────────────────────────
 
@@ -84,14 +85,24 @@ function getRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
  * Dictation hook. `onText` receives the recognized transcript (final result).
  * `listening` drives the mic button's active state; `supported` lets the caller
  * hide the button where recognition isn't available.
+ *
+ * ⚠️ Android System WebView gotcha: `webkitSpeechRecognition` EXISTS on the
+ * window (so `supported` is true and the button shows), but `start()` commonly
+ * fails or `onerror` fires immediately with `not-allowed` / `service-not-allowed`
+ * / `network` because the WebView doesn't bridge to Google's recognizer the way
+ * Chrome does. Previously every failure was swallowed (`catch {}` + a no-op
+ * `onerror`), so the button "did nothing with no indication." All failure paths
+ * now flow through `logClientError` (the unified error stack) → visible toast +
+ * Core's AI Bus, so the failure is observable and the self-improvement loop sees it.
  */
-export function useDictation(onText: (text: string) => void) {
+export function useDictation(onText: (text: string) => void, opts?: { spaceId?: string | number }) {
   const [listening, setListening] = useState(false)
   const recRef = useRef<SpeechRecognitionLike | null>(null)
   const supported = useRef(getRecognitionCtor() != null).current
   // Keep the latest callback without re-creating the recognizer.
   const onTextRef = useRef(onText)
   onTextRef.current = onText
+  const spaceId = opts?.spaceId
 
   const stop = useCallback(() => {
     recRef.current?.stop()
@@ -99,7 +110,15 @@ export function useDictation(onText: (text: string) => void) {
 
   const start = useCallback(() => {
     const Ctor = getRecognitionCtor()
-    if (!Ctor) return
+    if (!Ctor) {
+      void logClientError({
+        source: 'nimue/dictation',
+        message: 'Speech recognition unavailable on this device',
+        details: 'window.SpeechRecognition / webkitSpeechRecognition is undefined (Android System WebView typically lacks it).',
+        spaceId,
+      })
+      return
+    }
     if (listening) {
       stop()
       return
@@ -108,23 +127,48 @@ export function useDictation(onText: (text: string) => void) {
     rec.lang = 'en-US'
     rec.continuous = false
     rec.interimResults = false
+    let gotResult = false
     rec.onresult = (e: any) => {
       const transcript = Array.from(e.results as ArrayLike<any>)
         .map((r) => r[0]?.transcript ?? '')
         .join(' ')
         .trim()
-      if (transcript) onTextRef.current(transcript)
+      if (transcript) {
+        gotResult = true
+        onTextRef.current(transcript)
+      }
     }
     rec.onend = () => setListening(false)
-    rec.onerror = () => setListening(false)
+    rec.onerror = (e: any) => {
+      setListening(false)
+      // Surface the REAL reason (not-allowed, service-not-allowed, network,
+      // no-speech, aborted) instead of silently dropping it.
+      const reason = e?.error || e?.message || 'unknown'
+      // 'no-speech'/'aborted' are benign user outcomes; everything else is a
+      // genuine failure worth escalating (esp. the WebView 'service-not-allowed').
+      const benign = reason === 'no-speech' || reason === 'aborted'
+      void logClientError({
+        source: 'nimue/dictation',
+        message: `Dictation failed: ${reason}`,
+        details: `SpeechRecognition onerror reason="${reason}". gotResult=${gotResult}. Android WebView often returns service-not-allowed/network for in-app dictation.`,
+        spaceId,
+        toast: !benign,
+      })
+    }
     recRef.current = rec
     try {
       rec.start()
       setListening(true)
-    } catch {
+    } catch (err) {
       setListening(false)
+      void logClientError({
+        source: 'nimue/dictation',
+        message: 'Dictation could not start',
+        details: err instanceof Error ? (err.stack || err.message) : String(err),
+        spaceId,
+      })
     }
-  }, [listening, stop])
+  }, [listening, stop, spaceId])
 
   useEffect(() => {
     return () => {
