@@ -14,7 +14,7 @@ import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
-import { useDictation } from '@/lib/speech'
+import { useDictation, useSpeech } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
 const railTop = (
@@ -76,9 +76,45 @@ function ChatInner() {
   const meRef = useRef<string | undefined>(undefined)
   const router = useRouter()
 
-  // Speak-to-record: append the recognized transcript to whatever's typed.
+  // Voice loop: dictation in, TTS out. autoSubmit (default ON) fires the message
+  // on end-of-speech so you can talk hands-free; when a voice turn is in flight,
+  // LEO's reply is auto-read. `inputRef` gives the dictation callback the current
+  // draft without stale closure.
+  const [autoSubmit, setAutoSubmit] = useState(true)
+  const inputRef = useRef('')
+  inputRef.current = input
+  const voiceReplyPendingRef = useRef(false)
+  const { speaking, toggle: toggleSpeak } = useSpeech()
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('nimue.voiceAutoSubmit')
+      if (saved != null) setAutoSubmit(saved === '1')
+    } catch {
+      /* ignore */
+    }
+  }, [])
+  function toggleAutoSubmit() {
+    setAutoSubmit((v) => {
+      const next = !v
+      try {
+        window.localStorage.setItem('nimue.voiceAutoSubmit', next ? '1' : '0')
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
+
+  // Speak-to-record. autoSubmit → send immediately on end-of-speech (mark the
+  // turn so the reply auto-reads); otherwise append to the draft.
   const { listening, supported: dictationSupported, toggle: toggleDictation } = useDictation((heard) => {
-    setInput((prev) => (prev ? `${prev} ${heard}` : heard))
+    if (autoSubmit) {
+      const combined = inputRef.current.trim() ? `${inputRef.current.trim()} ${heard}` : heard
+      void send(combined, true)
+    } else {
+      setInput((prev) => (prev ? `${prev} ${heard}` : heard))
+    }
     wake()
   }, { spaceId })
 
@@ -268,9 +304,11 @@ function ChatInner() {
     }
   }
 
-  async function send() {
-    const text = input.trim()
+  async function send(override?: string, viaVoice = false) {
+    const text = (override ?? input).trim()
     if ((!text && pending.length === 0) || busy) return
+    // Mark the turn so LEO's reply auto-reads — only once we're actually sending.
+    voiceReplyPendingRef.current = viaVoice
     setErr(null)
     setInput('')
     const shots = pending
@@ -312,7 +350,15 @@ function ChatInner() {
         channelSlug,
         images: visionImages,
       })
-        .then(() => wake())
+        .then((reply) => {
+          wake()
+          // Auto-read: if this turn was voice-initiated, speak LEO's complete
+          // reply once (the buffered askLeo result is the full text).
+          if (voiceReplyPendingRef.current && reply.text?.trim()) {
+            voiceReplyPendingRef.current = false
+            toggleSpeak(reply.text)
+          }
+        })
         .catch(() => {
           /* LEO trigger is best-effort; the message is already posted */
         })
@@ -589,6 +635,30 @@ function ChatInner() {
           {dictationSupported && (
             <button
               type="button"
+              onClick={toggleAutoSubmit}
+              title={autoSubmit ? 'Auto-send on: dictation sends when you pause' : 'Auto-send off: dictation fills the box'}
+              aria-label="Toggle auto-send"
+              aria-pressed={autoSubmit}
+              style={{
+                flexShrink: 0,
+                padding: '0 0.5rem',
+                height: 28,
+                borderRadius: 999,
+                border: `1px solid ${autoSubmit ? 'var(--lcars-green)' : 'rgba(153,204,255,0.3)'}`,
+                background: autoSubmit ? 'rgba(34,204,136,0.14)' : 'transparent',
+                color: autoSubmit ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+                fontSize: '0.52rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                cursor: 'pointer',
+              }}
+            >
+              {autoSubmit ? 'AUTO ●' : 'AUTO ○'}
+            </button>
+          )}
+          {dictationSupported && (
+            <button
+              type="button"
               onClick={toggleDictation}
               disabled={busy}
               title={listening ? 'Stop dictation' : 'Speak to record'}
@@ -605,7 +675,7 @@ function ChatInner() {
           )}
           <button
             type="button"
-            onClick={send}
+            onClick={() => send()}
             disabled={busy || (!input.trim() && pending.length === 0)}
             style={{
               width: 40,

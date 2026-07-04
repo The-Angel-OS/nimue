@@ -76,7 +76,23 @@ export async function getVoiceToken(spaceId: string, channelSlug: string): Promi
  * here as `mic_denied`.
  */
 export async function joinVoiceRoom(t: VoiceToken): Promise<Room> {
-  const room = new Room({ adaptiveStream: true, dynacast: true })
+  const room = new Room({
+    adaptiveStream: true,
+    dynacast: true,
+    // Scratchy voice on a mobile/lossy link is usually packet loss + raw capture.
+    // RED (redundant audio encoding) masks loss; the capture flags clean the
+    // signal at the source. DTX off keeps the stream continuous (some WebViews
+    // click on DTX resume).
+    audioCaptureDefaults: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+    publishDefaults: {
+      red: true,
+      dtx: false,
+    },
+  })
   try {
     await room.connect(t.url, t.token)
   } catch (e) {
@@ -117,17 +133,32 @@ export async function setCameraEnabled(room: Room, enabled: boolean): Promise<bo
   }
 }
 
+// Which camera the local video is currently using. Tracked so the flip toggles
+// front↔rear deterministically (facingMode is the reliable lever on mobile;
+// deviceId enumeration is the desktop/fallback path).
+let currentFacing: 'user' | 'environment' = 'user'
+
 /** Flip between front/back camera (no-op if only one camera). */
 export async function switchCamera(room: Room): Promise<void> {
   const pub = room.localParticipant.getTrackPublication(Track.Source.Camera)
   const track = pub?.videoTrack
   if (!track) return
+  const nextFacing: 'user' | 'environment' = currentFacing === 'user' ? 'environment' : 'user'
+  // Preferred: facingMode — on Android/iOS this reliably picks the other lens.
+  try {
+    await track.restartTrack({ facingMode: nextFacing })
+    currentFacing = nextFacing
+    return
+  } catch {
+    /* facingMode unsupported here — fall back to deviceId enumeration */
+  }
   try {
     const devices = await Room.getLocalDevices('videoinput')
     if (devices.length < 2) return
     const current = track.mediaStreamTrack.getSettings().deviceId
     const next = devices.find((d) => d.deviceId !== current) ?? devices[0]
     await track.restartTrack({ deviceId: { exact: next.deviceId } })
+    currentFacing = nextFacing
   } catch {
     /* single camera / restart unsupported — leave as is */
   }

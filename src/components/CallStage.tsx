@@ -280,9 +280,18 @@ function CtrlButton({
 }
 
 const stage: React.CSSProperties = {
+  // Full-screen overlay — the call takes over the viewport so the control bar
+  // (mic / camera / flip / leave) is ALWAYS visible without needing the
+  // fullscreen toggle. Previously CallStage rendered inline in the composer
+  // slot with no height, which cramped the controls off-screen.
+  position: 'fixed',
+  inset: 0,
+  zIndex: 1000,
+  height: '100dvh',
   display: 'flex',
   flexDirection: 'column',
   background: 'var(--lcars-dark-bg)',
+  paddingTop: 'env(safe-area-inset-top)',
 }
 const header: React.CSSProperties = {
   display: 'flex',

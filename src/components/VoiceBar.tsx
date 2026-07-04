@@ -13,6 +13,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { getVoiceToken, joinVoiceRoom, RoomEvent, VoiceError, type Room, type VoiceErrorReason } from '@/lib/livekit'
 import { logClientError, describeError } from '@/lib/log'
+import { apiFetch } from '@/lib/payload-client'
 import { CallStage } from './CallStage'
 
 type Phase = 'idle' | 'connecting' | 'live'
@@ -39,6 +40,17 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
     }
   }, [spaceId, channelSlug])
 
+  // Post a system message to the channel so the voice session is visible in the
+  // transcript (mirrors Core's LiveKit button). Fail-soft — a missed post must
+  // never break the call.
+  function postVoiceSystem(text: string) {
+    void apiFetch('/api/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: { type: 'text', text }, space: spaceId, channel: channelSlug, messageType: 'system' }),
+    }).catch(() => {})
+  }
+
   async function join() {
     setNote(null)
     setPhase('connecting')
@@ -46,13 +58,19 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
       const t = await getVoiceToken(spaceId, channelSlug)
       const joined = await joinVoiceRoom(t)
       roomRef.current = joined
+      let announcedLeave = false
       joined.on(RoomEvent.Disconnected, () => {
+        if (!announcedLeave) {
+          announcedLeave = true
+          postVoiceSystem('📞 Left the voice channel')
+        }
         roomRef.current = null
         setRoom(null)
         setPhase('idle')
       })
       setRoom(joined)
       setPhase('live')
+      postVoiceSystem('📞 Joined the voice channel')
     } catch (e) {
       setPhase('idle')
       const reason: VoiceErrorReason = e instanceof VoiceError ? e.reason : 'failed'
