@@ -20,6 +20,20 @@ import { ZoomImage } from '@/components/Lightbox'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
 
+/** True on wide (tablet/desktop) viewports — drives the two-column reading
+ *  layout so a wide screen reads like a page, not a narrow phone column. */
+function useIsWide(min = 900): boolean {
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia(`(min-width: ${min}px)`)
+    const apply = () => setWide(mq.matches)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [min])
+  return wide
+}
+
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 20, background: 'var(--lcars-dark-bg)' }}>
     <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-lavender)' }} />
@@ -293,6 +307,7 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
   const isCollection = books.length > 1
   const activeBookIdx = isCollection ? books.findIndex((b) => b.indices.includes(idx)) : 0
   const activeBook = books[activeBookIdx] ?? books[0]
+  const isWide = useIsWide()
 
   useEffect(() => { window.scrollTo({ top: 0 }) }, [idx])
 
@@ -338,7 +353,14 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
             {p.title && <h2 style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0 }}>{p.title}</h2>}
             {p.text && <ReadAloudButton text={p.text} />}
           </div>
-          {p.text && <MarkdownView body={p.text} />}
+          {/* Two-column reading on a wide screen — a chapter reads like a page
+              instead of a narrow phone column. The chapter text has no images,
+              so columns flow cleanly. */}
+          {p.text && (
+            <div style={isWide ? { columnCount: 2, columnGap: '2.75rem', maxWidth: 1100, margin: '0 auto' } : undefined}>
+              <MarkdownView body={p.text} />
+            </div>
+          )}
         </section>
       )}
 
