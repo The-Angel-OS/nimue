@@ -25,17 +25,34 @@ import java.util.List;
  */
 public class MainActivity extends BridgeActivity {
     private static final int REQ_MEDIA = 9001;
+    private static final int REQ_MIC_EAGER = 9002;
     private PermissionRequest pendingRequest;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Allow the WebView to start audio/video capture without a prior user
+        // gesture — LiveKit's setMicrophoneEnabled() calls getUserMedia
+        // programmatically, which a gesture gate would silently block.
+        this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+
         this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> handleWebPermission(request));
             }
         });
+
+        // Request RECORD_AUDIO eagerly at startup so the OS runtime permission is
+        // already granted by the time the user taps "Join voice". This avoids the
+        // fragile path where the WebView's getUserMedia PermissionRequest is
+        // abandoned while the OS permission dialog is up (the mic-never-starts bug).
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                this, new String[]{ Manifest.permission.RECORD_AUDIO }, REQ_MIC_EAGER);
+        }
     }
 
     private void handleWebPermission(PermissionRequest request) {
@@ -63,6 +80,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // Eager mic grant at startup — nothing to resolve, the result just primes
+        // the OS permission so the later WebView request grants synchronously.
+        if (requestCode == REQ_MIC_EAGER) return;
         if (requestCode != REQ_MEDIA || pendingRequest == null) return;
         boolean allGranted = grantResults.length > 0;
         for (int g : grantResults) {

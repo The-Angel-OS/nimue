@@ -53,8 +53,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Voice channels (LiveKit) — mic is requested at join time, core to the feature. -->
+    <!-- Voice channels (LiveKit) — mic is requested eagerly at app start (not during
+         the fragile WebView getUserMedia callback). MODIFY_AUDIO_SETTINGS is required
+         by WebRTC to set the audio mode/routing; without it the mic silently fails to
+         start ("Could not start audio source") even when RECORD_AUDIO is granted. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!--
