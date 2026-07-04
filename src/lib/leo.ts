@@ -185,20 +185,28 @@ export async function loadHistory(
   }
 }
 
-export async function askLeo(
-  message: string,
-  opts?: { conversationId?: string; images?: LeoImage[]; spaceId?: string; channelSlug?: string },
-): Promise<LeoReply> {
+export interface LeoAskOpts {
+  conversationId?: string
+  images?: LeoImage[]
+  spaceId?: string
+  channelSlug?: string
+}
+
+function leoStreamBody(message: string, opts?: LeoAskOpts): string {
+  return JSON.stringify({
+    message,
+    ...(opts?.conversationId ? { conversationId: opts.conversationId } : {}),
+    ...(opts?.images && opts.images.length ? { images: opts.images } : {}),
+    ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
+    ...(opts?.channelSlug ? { channelSlug: opts.channelSlug } : {}),
+  })
+}
+
+export async function askLeo(message: string, opts?: LeoAskOpts): Promise<LeoReply> {
   const res = await apiFetch('/api/leo/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message,
-      ...(opts?.conversationId ? { conversationId: opts.conversationId } : {}),
-      ...(opts?.images && opts.images.length ? { images: opts.images } : {}),
-      ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
-      ...(opts?.channelSlug ? { channelSlug: opts.channelSlug } : {}),
-    }),
+    body: leoStreamBody(message, opts),
   })
   const raw = await res.text()
   if (!res.ok) {
@@ -211,4 +219,108 @@ export async function askLeo(
     throw new Error(msg)
   }
   return parseSSE(raw)
+}
+
+/** A live event off the LEO SSE stream — the tool_call events drive the chat's
+ *  "real thinking is happening" indicator (mirrors Core's tool-use chips). */
+export interface LeoStreamEvent {
+  type: 'start' | 'delta' | 'tool_call' | 'images' | 'done'
+  /** tool_call: the LEO tool name, e.g. "payload_find". */
+  name?: string
+  /** tool_call: 'calling' | 'executing' | 'executed'. */
+  toolStatus?: string
+  /** delta: the incremental text chunk. */
+  text?: string
+}
+
+/**
+ * Streaming variant of askLeo — reads the SSE body incrementally and fires
+ * `onEvent` as tool calls / text deltas arrive, so the UI can show LEO working
+ * in real time. Falls back to the buffered parse when the environment can't
+ * expose a readable stream (older WebView / a buffering proxy).
+ */
+export async function askLeoStream(
+  message: string,
+  opts: LeoAskOpts | undefined,
+  onEvent: (ev: LeoStreamEvent) => void,
+): Promise<LeoReply> {
+  const res = await apiFetch('/api/leo/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: leoStreamBody(message, opts),
+  })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = `LEO is unavailable (HTTP ${res.status})`
+    try {
+      msg = (JSON.parse(raw)?.message as string) || msg
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg)
+  }
+  if (!res.body || typeof (res.body as ReadableStream).getReader !== 'function') {
+    // No streamable body — buffer and parse (tool events won't be live).
+    return parseSSE(await res.text())
+  }
+
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  let event = ''
+  let deltaText = ''
+  let doneText = ''
+  let conversationId: string | undefined
+  const images: LeoImage[] = []
+
+  const handleLine = (rawLine: string) => {
+    const line = rawLine.replace(/\r$/, '')
+    if (line.startsWith('event:')) {
+      event = line.slice(6).trim()
+      return
+    }
+    if (!line.startsWith('data:')) return
+    let data: Record<string, unknown>
+    try {
+      data = JSON.parse(line.slice(5).trim()) as Record<string, unknown>
+    } catch {
+      return // keep-alive / partial
+    }
+    if (event === 'start') {
+      if (typeof data.conversationId === 'string') conversationId = data.conversationId
+      onEvent({ type: 'start' })
+    } else if (event === 'delta' && typeof data.text === 'string') {
+      deltaText += data.text
+      onEvent({ type: 'delta', text: data.text })
+    } else if (event === 'tool_call') {
+      onEvent({
+        type: 'tool_call',
+        name: typeof data.name === 'string' ? data.name : undefined,
+        toolStatus: typeof data.status === 'string' ? data.status : undefined,
+      })
+    } else if ((event === 'images' || event === 'done') && Array.isArray(data.images)) {
+      for (const im of data.images as LeoImage[]) if (im?.url) images.push({ ...im, url: absUrl(im.url) })
+    }
+    if (event === 'done' && typeof data.text === 'string') doneText = data.text
+  }
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      handleLine(buf.slice(0, nl))
+      buf = buf.slice(nl + 1)
+    }
+  }
+  if (buf) handleLine(buf)
+
+  const text = doneText || deltaText
+  return {
+    text,
+    images: dedupeImages([...images, ...extractImagesFromText(text)]),
+    conversationId,
+  }
 }

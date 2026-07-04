@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
+import { ReadAloudButton } from '@/components/ReadAloudButton'
 import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
@@ -180,17 +181,15 @@ export default function BridgePage() {
         )}
       </div>
 
-      {/* Daily Bread — the 3-verses-a-day journey through the canon. Tap → the
-          chapter in the reader. Renders nothing until (and unless) bread loads,
-          so the bridge is unchanged when offline with a cold cache. */}
+      {/* Daily Bread — the first home-panel WIDGET: the 3-verses-a-day journey
+          through the canon, with a Primer-style feminine read-aloud. Renders
+          nothing until (and unless) bread loads, so the bridge is unchanged
+          when offline with a cold cache. */}
       {bread && bread.verses?.length > 0 && (
-        <Link
-          href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page ? `&page=${bread.page.order}` : ''}`}
+        <div
           style={{
-            display: 'block',
-            width: 'min(82vw, 320px)',
+            width: 'min(88vw, 460px)',
             textAlign: 'left',
-            textDecoration: 'none',
             border: '1px solid rgba(245,166,35,0.28)',
             borderLeft: '4px solid var(--lcars-amber)',
             borderRadius: '0 14px 14px 0',
@@ -199,23 +198,35 @@ export default function BridgePage() {
             animation: 'lcars-fade-up 600ms ease-out both',
           }}
         >
-          <p style={{ fontSize: '0.56rem', letterSpacing: '0.22em', color: 'var(--lcars-amber)', fontWeight: 700 }}>
-            ✦ DAILY BREAD · {bread.ref.toUpperCase()}
-          </p>
-          <p style={{ marginTop: 5, fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--lcars-text, #e8e8f0)' }}>
-            {bread.verses.map((v) => (
-              <span key={`${v.pageOrder}:${v.v}`}>
-                <sup style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{v.v}</sup> {v.t}{' '}
-              </span>
-            ))}
-          </p>
-          <p style={{ marginTop: 5, fontSize: '0.54rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>
-            DAY {bread.dayNumber} · {bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸
-          </p>
-        </Link>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <p style={{ fontSize: '0.56rem', letterSpacing: '0.22em', color: 'var(--lcars-amber)', fontWeight: 700 }}>
+              ✦ DAILY BREAD · {bread.ref.toUpperCase()}
+            </p>
+            <ReadAloudButton
+              text={bread.verses.map((v) => v.t).join(' ')}
+              label="LISTEN"
+              feminine
+            />
+          </div>
+          <Link
+            href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
+            style={{ display: 'block', textDecoration: 'none' }}
+          >
+            <p style={{ marginTop: 5, fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--lcars-text, #e8e8f0)' }}>
+              {bread.verses.map((v) => (
+                <span key={`${v.pageOrder}:${v.v}`}>
+                  <sup style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{v.v}</sup> {v.t}{' '}
+                </span>
+              ))}
+            </p>
+            <p style={{ marginTop: 5, fontSize: '0.54rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>
+              DAY {bread.dayNumber} · {bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸
+            </p>
+          </Link>
+        </div>
       )}
 
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(82vw, 320px)' }}>
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(88vw, 460px)' }}>
         {lastChannel && (
           <Link
             href={lastChannel}

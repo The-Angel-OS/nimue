@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { askLeo, resolveLeoChannel, loadHistory, type LeoImage, type LeoChannel, type LeoHistoryMsg } from '@/lib/leo'
+import { askLeoStream, resolveLeoChannel, loadHistory, type LeoImage, type LeoChannel, type LeoHistoryMsg } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { sendChannelMessage } from '@/lib/channels'
 import { isAuthed, hydrateToken } from '@/lib/auth'
@@ -22,6 +22,25 @@ interface Pending {
   preview: string
 }
 
+/** Friendly label for a LEO tool name in the live tool-use indicator. A few
+ *  common ones get human phrasing; the rest fall back to Title Case. */
+const TOOL_LABELS: Record<string, string> = {
+  payload_find: 'Searching records',
+  payload_update: 'Updating record',
+  payload_create: 'Creating record',
+  payload_delete: 'Removing record',
+  send_message: 'Sending message',
+  add_gallery_to_page: 'Building gallery',
+  set_page_hero: 'Setting hero image',
+  generate_theme_aware_image: 'Generating image',
+  get_daily_bread: 'Fetching daily bread',
+  query_system: 'Reading the system',
+  check_node_health: 'Checking nodes',
+}
+function prettyTool(name: string): string {
+  return TOOL_LABELS[name] || name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
     <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-amber)' }} />
@@ -38,6 +57,9 @@ export default function LeoPage() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
+  // Live tool-use indicator — the tools LEO invokes this turn, in order, each
+  // flipping done when its result streams back. Shows "real thinking" is happening.
+  const [tools, setTools] = useState<{ name: string; done: boolean }[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -137,6 +159,7 @@ export default function LeoPage() {
     const shots = pending
     setPending([])
     setBusy(true)
+    setTools([])
 
     try {
       // 1. Upload any attached photos → public URLs for LEO vision.
@@ -174,12 +197,31 @@ export default function LeoPage() {
           /* non-fatal: optimistic echo still shows it this session */
         })
       }
-      const reply = await askLeo(prompt, {
-        conversationId: convRef.current,
-        images,
-        spaceId: channelRef.current?.spaceId,
-        channelSlug: channelRef.current?.channelSlug,
-      })
+      const reply = await askLeoStream(
+        prompt,
+        {
+          conversationId: convRef.current,
+          images,
+          spaceId: channelRef.current?.spaceId,
+          channelSlug: channelRef.current?.channelSlug,
+        },
+        (ev) => {
+          if (ev.type === 'tool_call' && ev.name) {
+            const name = ev.name
+            const executed = ev.toolStatus === 'executed'
+            setTools((prev) => {
+              const i = prev.findIndex((t) => t.name === name)
+              if (i >= 0) {
+                if (!executed) return prev
+                const copy = [...prev]
+                copy[i] = { name, done: true }
+                return copy
+              }
+              return [...prev, { name, done: executed }]
+            })
+          }
+        },
+      )
       convRef.current = reply.conversationId ?? convRef.current
       setMsgs((m) => [...m, { id: `l${Date.now()}`, role: 'leo', text: reply.text || '…', images: reply.images }])
       scrollToBottom()
@@ -199,6 +241,7 @@ export default function LeoPage() {
     } finally {
       setBusy(false)
       setStatus(null)
+      setTools([])
     }
   }
 
@@ -280,8 +323,33 @@ export default function LeoPage() {
             })}
             {(busy || status) && (
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <div style={{ padding: '0.6rem 0.85rem', borderRadius: '14px 14px 14px 4px', background: 'var(--chat-leo-bg)', border: '1px solid var(--chat-leo-border)', color: 'var(--chat-leo-name)', fontSize: '0.75rem', letterSpacing: '0.1em' }}>
-                  {status || 'LEO is thinking…'}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0.6rem 0.85rem', borderRadius: '14px 14px 14px 4px', background: 'var(--chat-leo-bg)', border: '1px solid var(--chat-leo-border)', color: 'var(--chat-leo-name)', fontSize: '0.75rem', letterSpacing: '0.1em' }}>
+                  <span>{status || (tools.length ? 'LEO is working…' : 'LEO is thinking…')}</span>
+                  {/* Live tool-use indicator — real work happening under the covers. */}
+                  {tools.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {tools.map((t) => (
+                        <span
+                          key={t.name}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: 999,
+                            fontSize: '0.6rem',
+                            letterSpacing: '0.08em',
+                            border: `1px solid ${t.done ? 'rgba(34,204,136,0.4)' : 'rgba(245,166,35,0.4)'}`,
+                            background: t.done ? 'rgba(34,204,136,0.12)' : 'rgba(245,166,35,0.1)',
+                            color: t.done ? 'var(--lcars-green)' : 'var(--lcars-amber)',
+                          }}
+                        >
+                          <span aria-hidden>{t.done ? '✓' : '⟳'}</span>
+                          {prettyTool(t.name)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

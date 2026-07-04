@@ -15,6 +15,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { getWork, type WorkDetail, type WorkDoc, type WorkPage } from '@/lib/works'
 import { absUrl } from '@/lib/payload-client'
 import { MarkdownView } from '@/components/MarkdownView'
+import { ReadAloudButton } from '@/components/ReadAloudButton'
 import { ZoomImage } from '@/components/Lightbox'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
@@ -116,8 +117,10 @@ function ReaderInner() {
   const router = useRouter()
   const soulId = params.get('soul') || ''
   const docId = params.get('doc') || ''
-  // Deep-link into a book work's page by manifest `order` (e.g. Daily Bread →
-  // today's chapter). 0 = no target, open at the first page.
+  // Deep-link into a book work's page (e.g. Daily Bread → today's chapter).
+  // Prefer `ref` (GEN.22) — stable across sources; `order` is a fallback but
+  // differs by source (manifest 1-based vs message JSON 0-based).
+  const pageRef = params.get('ref') || ''
   const pageOrder = Number(params.get('page') || 0)
 
   const [work, setWork] = useState<WorkDetail | null>(null)
@@ -176,7 +179,7 @@ function ReaderInner() {
           {work.type === 'document' ? (
             <DocumentReader work={work} activeDocId={activeDoc?.id} onSelect={selectDoc} />
           ) : (
-            <BookReader work={work} initialPageOrder={pageOrder} />
+            <BookReader work={work} initialPageOrder={pageOrder} initialPageRef={pageRef} />
           )}
         </>
       )}
@@ -203,10 +206,13 @@ function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; act
           {active.image && (
             <ZoomImage src={absUrl(active.image)} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
-          <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--lcars-blue-deep)' }}>
-            {active.tier}
-            {active.date ? ` · ${active.date}` : ''}
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--lcars-blue-deep)' }}>
+              {active.tier}
+              {active.date ? ` · ${active.date}` : ''}
+            </p>
+            <ReadAloudButton text={active.body} />
+          </div>
           <MarkdownView body={active.body} />
         </article>
       )}
@@ -256,9 +262,14 @@ interface BookGroup {
   indices: number[]
 }
 
-function BookReader({ work, initialPageOrder = 0 }: { work: WorkDetail; initialPageOrder?: number }) {
+function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work: WorkDetail; initialPageOrder?: number; initialPageRef?: string }) {
   const pages: WorkPage[] = work.pages || []
   const [idx, setIdx] = useState(() => {
+    // ref is the stable key (order differs by source); order is the fallback.
+    if (initialPageRef) {
+      const r = pages.findIndex((p) => p.ref === initialPageRef)
+      if (r >= 0) return r
+    }
     if (!initialPageOrder) return 0
     const i = pages.findIndex((p) => p.order === initialPageOrder)
     return i >= 0 ? i : 0
@@ -323,7 +334,10 @@ function BookReader({ work, initialPageOrder = 0 }: { work: WorkDetail; initialP
           {p.image && (
             <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
-          {p.title && <h2 style={{ fontFamily: HEAD, fontSize: '1.2rem', color: 'var(--lcars-amber)', margin: '0 0 0.6rem' }}>{p.title}</h2>}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '0 0 0.6rem', flexWrap: 'wrap' }}>
+            {p.title && <h2 style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0 }}>{p.title}</h2>}
+            {p.text && <ReadAloudButton text={p.text} />}
+          </div>
           {p.text && <MarkdownView body={p.text} />}
         </section>
       )}

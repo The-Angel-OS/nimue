@@ -117,8 +117,9 @@ export interface DailyBread {
   /** Display reference, e.g. "Genesis 1:1–3". */
   ref: string
   verses: DailyBreadVerse[]
-  /** Deep-link target: the chapter page to open in the reader. */
-  page: { order: number; title: string | null } | null
+  /** Deep-link target: the chapter page to open in the reader. `ref` (e.g.
+   *  "GEN.22") is the stable key; `order` differs by source, so resolve by ref. */
+  page: { order: number; title: string | null; ref: string | null } | null
   progress: { totalVerses: number; percent: number }
 }
 
