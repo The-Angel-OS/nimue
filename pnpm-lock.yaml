@@ -11,6 +11,9 @@ importers:
       '@angel-os/brain':
         specifier: file:../angel-brain
         version: file:../angel-brain
+      '@capacitor-community/speech-recognition':
+        specifier: ^7.0.1
+        version: 7.0.1(@capacitor/core@7.6.6)
       '@capacitor-community/sqlite':
         specifier: ^7.0.3
         version: 7.0.3(@capacitor/core@7.6.6)
@@ -110,6 +113,11 @@ packages:
 
   '@bufbuild/protobuf@1.10.1':
     resolution: {integrity: sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ==}
+
+  '@capacitor-community/speech-recognition@7.0.1':
+    resolution: {integrity: sha512-ykpBZziR575X0eURO5vXaD9gVrXXC/7Ra2qql/2KP6/jxWOqAFuw4eKjSPjwdAgGE6a/Z+v8FJm4SVh57MVwDA==}
+    peerDependencies:
+      '@capacitor/core': '>=7.0.0'
 
   '@capacitor-community/sqlite@7.0.3':
     resolution: {integrity: sha512-aKOCM3RglhF9Q2XA7NMyT923tc+dY9ANLzB+FgKy6Q6jxJIHuJ6YRZbFHJKicBjheCOP1k7HpPIdnZ05GpsGVg==}
@@ -2629,6 +2637,10 @@ snapshots:
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@bufbuild/protobuf@1.10.1': {}
+
+  '@capacitor-community/speech-recognition@7.0.1(@capacitor/core@7.6.6)':
+    dependencies:
+      '@capacitor/core': 7.6.6
 
   '@capacitor-community/sqlite@7.0.3(@capacitor/core@7.6.6)':
     dependencies:

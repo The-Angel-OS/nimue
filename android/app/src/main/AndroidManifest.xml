@@ -71,4 +71,15 @@
     -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+
+    <!-- Native speech-to-text (@capacitor-community/speech-recognition): Android 11+
+         package visibility requires declaring the RecognitionService intent, or the
+         app cannot bind to the on-device recognizer and SpeechRecognition.available()
+         returns false. This is the reliable in-WebView dictation path (the browser
+         Web Speech API frequently fails with service-not-allowed here). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 </manifest>

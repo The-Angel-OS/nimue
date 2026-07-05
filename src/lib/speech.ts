@@ -1,18 +1,22 @@
 'use client'
 
 /**
- * speech.ts — browser Web Speech helpers for Nimue chat.
+ * speech.ts — voice helpers for Nimue chat.
  *
- * Two capabilities, both built on the standard Web Speech API (available in the
- * Android System WebView that Capacitor runs on):
- *   - useSpeech(): text-to-speech "read aloud" toggle (mirrors Core's useSpeech).
- *   - useDictation(): speech-to-text for the input's "speak to record" mic.
+ *   - useSpeech():    text-to-speech "read aloud" toggle (Web Speech Synthesis).
+ *   - useDictation(): speech-to-text for the "speak to record" mic.
  *
- * Both degrade gracefully: when the API is missing, `supported` is false and the
- * UI can hide the affordance. Android's keyboard already offers dictation, but a
- * first-class in-app mic matches the standard assistant UX (Anthropic-style).
+ * DICTATION ENGINE (260705): on a native platform we use the NATIVE Android
+ * SpeechRecognizer via @capacitor-community/speech-recognition — reliable inside the
+ * Capacitor WebView, where the browser Web Speech API frequently fails with
+ * service-not-allowed/network (WebView doesn't bridge to Google's recognizer like
+ * Chrome does). On the web (dev) we fall back to the Web Speech API. Same interface
+ * either way, so the chat composer's auto-submit / auto-read is unchanged. This is the
+ * foundation for a voice-first Nimue Wear variant, where the mic IS the UI.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { logClientError } from './log'
 
 // ── Text-to-speech ──────────────────────────────────────────────────────────
@@ -82,45 +86,97 @@ function getRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
 }
 
 /**
- * Dictation hook. `onText` receives the recognized transcript (final result).
- * `listening` drives the mic button's active state; `supported` lets the caller
- * hide the button where recognition isn't available.
- *
- * ⚠️ Android System WebView gotcha: `webkitSpeechRecognition` EXISTS on the
- * window (so `supported` is true and the button shows), but `start()` commonly
- * fails or `onerror` fires immediately with `not-allowed` / `service-not-allowed`
- * / `network` because the WebView doesn't bridge to Google's recognizer the way
- * Chrome does. Previously every failure was swallowed (`catch {}` + a no-op
- * `onerror`), so the button "did nothing with no indication." All failure paths
- * now flow through `logClientError` (the unified error stack) → visible toast +
- * Core's AI Bus, so the failure is observable and the self-improvement loop sees it.
+ * Dictation hook. `onText` receives the recognized transcript (final result, on
+ * end-of-speech). `listening` drives the mic button's active state; `supported`
+ * lets the caller hide the button where recognition isn't available.
  */
 export function useDictation(onText: (text: string) => void, opts?: { spaceId?: string | number }) {
   const [listening, setListening] = useState(false)
+  const listeningRef = useRef(false)
   const recRef = useRef<SpeechRecognitionLike | null>(null)
-  const supported = useRef(getRecognitionCtor() != null).current
-  // Keep the latest callback without re-creating the recognizer.
+  const isNative = useRef(Capacitor.isNativePlatform()).current
+  // Native platforms always show the mic (we verify availability at start-time);
+  // on the web the button hides when the Web Speech API is absent.
+  const supported = useRef(isNative || getRecognitionCtor() != null).current
   const onTextRef = useRef(onText)
   onTextRef.current = onText
   const spaceId = opts?.spaceId
 
-  const stop = useCallback(() => {
-    recRef.current?.stop()
+  const setListen = useCallback((v: boolean) => {
+    listeningRef.current = v
+    setListening(v)
   }, [])
 
-  const start = useCallback(() => {
+  const stop = useCallback(() => {
+    if (isNative) void SpeechRecognition.stop().catch(() => {})
+    else recRef.current?.stop()
+  }, [isNative])
+
+  // ── Native path: Android SpeechRecognizer (reliable in the WebView) ──────────
+  const startNative = useCallback(async () => {
+    try {
+      const avail = await SpeechRecognition.available().catch(() => ({ available: false }))
+      if (!avail?.available) {
+        void logClientError({
+          source: 'nimue/dictation',
+          message: 'Native speech recognition unavailable',
+          details: 'SpeechRecognition.available() returned false on this device.',
+          spaceId,
+          toast: true,
+        })
+        return
+      }
+      let perm = await SpeechRecognition.checkPermissions().catch(() => null as { speechRecognition?: string } | null)
+      if (perm?.speechRecognition !== 'granted') {
+        perm = await SpeechRecognition.requestPermissions().catch(() => null as { speechRecognition?: string } | null)
+      }
+      if (perm?.speechRecognition !== 'granted') {
+        void logClientError({
+          source: 'nimue/dictation',
+          message: 'Microphone permission not granted',
+          details: `SpeechRecognition permission = "${perm?.speechRecognition ?? 'unknown'}". Grant mic access in Android settings.`,
+          spaceId,
+          toast: true,
+        })
+        return
+      }
+      setListen(true)
+      // partialResults:false → start() resolves with the FINAL transcript once the
+      // recognizer detects end-of-speech. Exactly the auto-submit trigger we want.
+      const res = (await SpeechRecognition.start({
+        language: 'en-US',
+        maxResults: 1,
+        partialResults: false,
+        popup: false,
+      })) as { matches?: string[] } | undefined
+      setListen(false)
+      const transcript = (res?.matches?.[0] || '').trim()
+      if (transcript) onTextRef.current(transcript)
+    } catch (err) {
+      setListen(false)
+      const msg = err instanceof Error ? err.message : String(err)
+      // "No match" / user-cancelled outcomes are benign; everything else escalates.
+      const benign = /no match|didn.?t understand|aborted|cancel/i.test(msg)
+      void logClientError({
+        source: 'nimue/dictation',
+        message: `Native dictation failed: ${msg}`,
+        details: err instanceof Error ? err.stack || msg : msg,
+        spaceId,
+        toast: !benign,
+      })
+    }
+  }, [setListen, spaceId])
+
+  // ── Web path: Web Speech API (dev / browser fallback) ────────────────────────
+  const startWeb = useCallback(() => {
     const Ctor = getRecognitionCtor()
     if (!Ctor) {
       void logClientError({
         source: 'nimue/dictation',
         message: 'Speech recognition unavailable on this device',
-        details: 'window.SpeechRecognition / webkitSpeechRecognition is undefined (Android System WebView typically lacks it).',
+        details: 'window.SpeechRecognition / webkitSpeechRecognition is undefined.',
         spaceId,
       })
-      return
-    }
-    if (listening) {
-      stop()
       return
     }
     const rec = new Ctor()
@@ -138,19 +194,15 @@ export function useDictation(onText: (text: string) => void, opts?: { spaceId?: 
         onTextRef.current(transcript)
       }
     }
-    rec.onend = () => setListening(false)
+    rec.onend = () => setListen(false)
     rec.onerror = (e: any) => {
-      setListening(false)
-      // Surface the REAL reason (not-allowed, service-not-allowed, network,
-      // no-speech, aborted) instead of silently dropping it.
+      setListen(false)
       const reason = e?.error || e?.message || 'unknown'
-      // 'no-speech'/'aborted' are benign user outcomes; everything else is a
-      // genuine failure worth escalating (esp. the WebView 'service-not-allowed').
       const benign = reason === 'no-speech' || reason === 'aborted'
       void logClientError({
         source: 'nimue/dictation',
         message: `Dictation failed: ${reason}`,
-        details: `SpeechRecognition onerror reason="${reason}". gotResult=${gotResult}. Android WebView often returns service-not-allowed/network for in-app dictation.`,
+        details: `SpeechRecognition onerror reason="${reason}". gotResult=${gotResult}.`,
         spaceId,
         toast: !benign,
       })
@@ -158,23 +210,33 @@ export function useDictation(onText: (text: string) => void, opts?: { spaceId?: 
     recRef.current = rec
     try {
       rec.start()
-      setListening(true)
+      setListen(true)
     } catch (err) {
-      setListening(false)
+      setListen(false)
       void logClientError({
         source: 'nimue/dictation',
         message: 'Dictation could not start',
-        details: err instanceof Error ? (err.stack || err.message) : String(err),
+        details: err instanceof Error ? err.stack || err.message : String(err),
         spaceId,
       })
     }
-  }, [listening, stop, spaceId])
+  }, [setListen, spaceId])
+
+  const start = useCallback(() => {
+    if (listeningRef.current) {
+      stop()
+      return
+    }
+    if (isNative) void startNative()
+    else startWeb()
+  }, [isNative, startNative, startWeb, stop])
 
   useEffect(() => {
     return () => {
-      recRef.current?.abort()
+      if (isNative) void SpeechRecognition.stop().catch(() => {})
+      else recRef.current?.abort()
     }
-  }, [])
+  }, [isNative])
 
   return { listening, supported, toggle: start, stop }
 }
