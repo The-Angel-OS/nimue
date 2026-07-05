@@ -91,6 +91,10 @@ export async function joinVoiceRoom(t: VoiceToken): Promise<Room> {
     publishDefaults: {
       red: true,
       dtx: false,
+      // Cap published video framerate — a very-high-FPS stream forces both peers'
+      // WebViews to composite every frame, and that paint load compounds the
+      // main-thread contention that was starving audio playout. 24fps is smooth.
+      videoEncoding: { maxFramerate: 24, maxBitrate: 1_500_000 },
     },
   })
   try {

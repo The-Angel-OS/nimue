@@ -39,12 +39,21 @@ export function CallStage({
   const [camOn, setCamOn] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [fs, setFs] = useState(false)
+  // Two-participant layout: default top/bottom (each tile wide + tall — best on a
+  // portrait phone); toggle to side-by-side. No control existed before.
+  const [sideBySide, setSideBySide] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
-  // Re-snapshot participants on any room event that changes the grid, plus a
-  // light rAF loop while mounted so the audio-level rings animate smoothly.
+  // Re-snapshot participants on room events (structural changes), and animate the
+  // audio-level rings on a THROTTLED timer — NOT requestAnimationFrame.
+  //
+  // ⚠️ The old 60fps rAF loop called setViews() (a full React re-render of the whole
+  // call grid) every single frame. On the Android WebView that saturated the main
+  // thread and starved the WebRTC audio playout → only ~1 in N samples played →
+  // clipped, sped-up, high-pitched audio. The tell: audio worked the instant the
+  // SCREEN turned OFF — precisely when the WebView pauses rAF and the churn stops.
+  // 10fps ring updates are visually smooth and leave the audio thread the CPU it needs.
   useEffect(() => {
-    let raf = 0
     const refresh = () => setViews(participantViews(room))
     const events: RoomEvent[] = [
       RoomEvent.ParticipantConnected,
@@ -58,13 +67,9 @@ export function CallStage({
       RoomEvent.ActiveSpeakersChanged,
     ]
     for (const e of events) room.on(e, refresh)
-    const tick = () => {
-      refresh()
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
+    const id = setInterval(refresh, 100) // ~10fps for the level rings (was ~60fps rAF)
     return () => {
-      cancelAnimationFrame(raf)
+      clearInterval(id)
       for (const e of events) room.off(e, refresh)
     }
   }, [room])
@@ -113,7 +118,14 @@ export function CallStage({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
-  const cols = views.length <= 1 ? 1 : views.length <= 4 ? 2 : 3
+  const cols =
+    views.length <= 1
+      ? 1
+      : views.length === 2
+        ? (sideBySide ? 2 : 1) // 1 col = stacked top/bottom; 2 cols = side-by-side
+        : views.length <= 4
+          ? 2
+          : 3
 
   return (
     <div ref={rootRef} style={stage}>
@@ -123,9 +135,21 @@ export function CallStage({
           <span style={liveDot} />
           IN VOICE · #{channelName} · {views.length}
         </span>
-        <button type="button" onClick={toggleFullscreen} style={iconPill('rgba(153,204,255,0.4)')} title={fs ? 'Exit fullscreen' : 'Fullscreen'}>
-          {fs ? '🗗' : '⛶'}
-        </button>
+        <span style={{ display: 'flex', gap: 6 }}>
+          {views.length === 2 && (
+            <button
+              type="button"
+              onClick={() => setSideBySide((v) => !v)}
+              style={iconPill('rgba(153,204,255,0.4)')}
+              title={sideBySide ? 'Stack top / bottom' : 'Side by side'}
+            >
+              {sideBySide ? '⬍' : '⬌'}
+            </button>
+          )}
+          <button type="button" onClick={toggleFullscreen} style={iconPill('rgba(153,204,255,0.4)')} title={fs ? 'Exit fullscreen' : 'Fullscreen'}>
+            {fs ? '🗗' : '⛶'}
+          </button>
+        </span>
       </div>
 
       {/* Participant grid */}
