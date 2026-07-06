@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
-import { ReadAloudButton } from '@/components/ReadAloudButton'
+import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
@@ -181,49 +181,22 @@ export default function BridgePage() {
         )}
       </div>
 
-      {/* Daily Bread — the first home-panel WIDGET: the 3-verses-a-day journey
-          through the canon, with a Primer-style feminine read-aloud. Renders
-          nothing until (and unless) bread loads, so the bridge is unchanged
-          when offline with a cold cache. */}
+      {/* Daily Bread — the first instance of the reusable HomeReaderWidget: the
+          3-verses-a-day journey through the canon, with a Primer-style feminine
+          native read-aloud, minimizable + fixed-scroll. Renders nothing until
+          bread loads, so the bridge is unchanged when offline with a cold cache.
+          Any other Work's sequential slice can drive the same widget by mapping
+          its units to `lines`. */}
       {bread && bread.verses?.length > 0 && (
-        <div
-          style={{
-            width: 'min(88vw, 460px)',
-            textAlign: 'left',
-            border: '1px solid rgba(245,166,35,0.28)',
-            borderLeft: '4px solid var(--lcars-amber)',
-            borderRadius: '0 14px 14px 0',
-            padding: '0.65rem 0.85rem',
-            background: 'rgba(245,166,35,0.06)',
-            animation: 'lcars-fade-up 600ms ease-out both',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <p style={{ fontSize: '0.56rem', letterSpacing: '0.22em', color: 'var(--lcars-amber)', fontWeight: 700 }}>
-              ✦ DAILY BREAD · {bread.ref.toUpperCase()}
-            </p>
-            <ReadAloudButton
-              text={bread.verses.map((v) => v.t).join(' ')}
-              label="LISTEN"
-              feminine
-            />
-          </div>
-          <Link
-            href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
-            style={{ display: 'block', textDecoration: 'none' }}
-          >
-            <p style={{ marginTop: 5, fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--lcars-text, #e8e8f0)' }}>
-              {bread.verses.map((v) => (
-                <span key={`${v.pageOrder}:${v.v}`}>
-                  <sup style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{v.v}</sup> {v.t}{' '}
-                </span>
-              ))}
-            </p>
-            <p style={{ marginTop: 5, fontSize: '0.54rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>
-              DAY {bread.dayNumber} · {bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸
-            </p>
-          </Link>
-        </div>
+        <HomeReaderWidget
+          id="daily-bread"
+          eyebrow={`✦ DAILY BREAD · ${bread.ref.toUpperCase()}`}
+          feminine
+          readAloudText={bread.verses.map((v) => v.t).join(' ')}
+          href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
+          footer={`DAY ${bread.dayNumber} · ${bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸`}
+          lines={bread.verses.map((v) => ({ key: `${v.pageOrder}:${v.v}`, sup: v.v, text: v.t }))}
+        />
       )}
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(88vw, 460px)' }}>

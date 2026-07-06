@@ -1,0 +1,168 @@
+'use client'
+
+/**
+ * HomeReaderWidget — a reusable home-screen reader panel.
+ *
+ * Daily Bread is its first instance, but the widget is content-agnostic: it just
+ * renders a titled, LCARS-styled panel over a list of `lines` (each an optional
+ * superscript label + a run of text) with a native read-aloud button, an optional
+ * deep-link to the full Work, and an optional footer. Any Work — broken down
+ * hierarchically (book → chapter → verse, or section → paragraph) — can feed this
+ * by mapping its current slice to `lines`; the same shell then serves other
+ * sequential home-screen "toasts."
+ *
+ * Two space disciplines so a long slice never shoves the bridge nav off-screen:
+ *   - MINIMIZABLE — collapse to just the header bar; state persists per `id`.
+ *   - FIXED SCROLL — the body is capped at `maxBodyHeight` and scrolls inside
+ *     itself.
+ *
+ * TTS rides ReadAloudButton, which uses the native Android engine on-device
+ * (see src/lib/tts.ts) — the browser speechSynthesis is silent in the WebView.
+ */
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { ReadAloudButton } from './ReadAloudButton'
+
+export interface ReaderLine {
+  /** Stable react key (e.g. "GEN.1:1"). */
+  key: string
+  /** Superscript marker before the text — verse number, section index, etc. */
+  sup?: string | number
+  text: string
+}
+
+export interface HomeReaderWidgetProps {
+  /** Stable id — namespaces the persisted minimized state (nimue.widget.<id>.min). */
+  id: string
+  /** Eyebrow label, e.g. "✦ DAILY BREAD · GENESIS 1:1–3". */
+  eyebrow: string
+  lines: ReaderLine[]
+  /** Plain text handed to TTS (usually the lines joined). */
+  readAloudText: string
+  readAloudLabel?: string
+  feminine?: boolean
+  /** Deep-link to the full Work/chapter; the body becomes tappable when set. */
+  href?: string
+  /** Small footer line, e.g. progress + "READ THE CHAPTER ▸". */
+  footer?: string
+  /** Max body height in px before it scrolls. Default 168. */
+  maxBodyHeight?: number
+}
+
+export function HomeReaderWidget({
+  id,
+  eyebrow,
+  lines,
+  readAloudText,
+  readAloudLabel = 'LISTEN',
+  feminine = false,
+  href,
+  footer,
+  maxBodyHeight = 168,
+}: HomeReaderWidgetProps) {
+  const [minimized, setMinimized] = useState(false)
+  const storeKey = `nimue.widget.${id}.min`
+
+  // Restore the saved collapsed state (client-only; defaults expanded).
+  useEffect(() => {
+    try {
+      setMinimized(window.localStorage.getItem(storeKey) === '1')
+    } catch {
+      /* ignore */
+    }
+  }, [storeKey])
+
+  function toggleMin() {
+    setMinimized((m) => {
+      const next = !m
+      try {
+        window.localStorage.setItem(storeKey, next ? '1' : '0')
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
+
+  const body = (
+    <>
+      <p style={{ margin: 0, fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--lcars-text, #e8e8f0)' }}>
+        {lines.map((ln) => (
+          <span key={ln.key}>
+            {ln.sup != null && (
+              <sup style={{ color: 'var(--lcars-blue)', fontWeight: 700 }}>{ln.sup}</sup>
+            )}{' '}
+            {ln.text}{' '}
+          </span>
+        ))}
+      </p>
+      {footer && (
+        <p style={{ marginTop: 5, marginBottom: 0, fontSize: '0.54rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>
+          {footer}
+        </p>
+      )}
+    </>
+  )
+
+  return (
+    <div
+      style={{
+        width: 'min(88vw, 460px)',
+        textAlign: 'left',
+        border: '1px solid rgba(245,166,35,0.28)',
+        borderLeft: '4px solid var(--lcars-amber)',
+        borderRadius: '0 14px 14px 0',
+        padding: '0.65rem 0.85rem',
+        background: 'rgba(245,166,35,0.06)',
+        animation: 'lcars-fade-up 600ms ease-out both',
+      }}
+    >
+      {/* Header — eyebrow + controls. Kept OUTSIDE the deep-link so the buttons
+          never navigate. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <p style={{ margin: 0, fontSize: '0.56rem', letterSpacing: '0.22em', color: 'var(--lcars-amber)', fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {eyebrow}
+        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <ReadAloudButton text={readAloudText} label={readAloudLabel} feminine={feminine} />
+          <button
+            type="button"
+            onClick={toggleMin}
+            aria-label={minimized ? 'Expand' : 'Minimize'}
+            title={minimized ? 'Expand' : 'Minimize'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 26,
+              height: 26,
+              borderRadius: 8,
+              border: '1px solid rgba(245,166,35,0.4)',
+              background: 'transparent',
+              color: 'var(--lcars-amber)',
+              cursor: 'pointer',
+              fontSize: '0.7rem',
+              lineHeight: 1,
+              WebkitTapHighlightColor: 'transparent',
+            }}
+          >
+            <span aria-hidden>{minimized ? '▸' : '▾'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Body — fixed max-height, scrolls when the slice is long. */}
+      {!minimized && (
+        <div style={{ maxHeight: maxBodyHeight, overflowY: 'auto', marginTop: 5, WebkitOverflowScrolling: 'touch' }}>
+          {href ? (
+            <Link href={href} style={{ display: 'block', textDecoration: 'none' }}>
+              {body}
+            </Link>
+          ) : (
+            body
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
