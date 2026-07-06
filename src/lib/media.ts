@@ -15,6 +15,35 @@ export interface UploadedMedia {
   url: string
 }
 
+export interface MediaImage {
+  id: string
+  url: string
+  thumbnailURL?: string
+  alt?: string
+  filename?: string
+  createdAt?: string
+}
+
+/**
+ * Recent images from the endeavor's Media collection (uploads + AI-generated),
+ * newest first — tenant-scoped server-side by Core's access control. Feeds the
+ * swipeable media viewer; the same source will drive Nimue Wear's image cycling.
+ */
+export async function listImages(limit = 60): Promise<MediaImage[]> {
+  const res = await apiFetch(`/api/media?where[mimeType][like]=image/&sort=-createdAt&limit=${limit}&depth=0`)
+  const data = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
+  return (data?.docs ?? [])
+    .map((d): MediaImage => ({
+      id: String(d.id),
+      url: absUrl(String(d.url || '')),
+      thumbnailURL: d.thumbnailURL ? absUrl(String(d.thumbnailURL)) : undefined,
+      alt: (d.alt as string) || undefined,
+      filename: (d.filename as string) || undefined,
+      createdAt: (d.createdAt as string) || undefined,
+    }))
+    .filter((m) => m.url)
+}
+
 // Cache resolved tenant ids per host so we don't re-query each upload.
 const tenantIdCache = new Map<string, string | number>()
 
