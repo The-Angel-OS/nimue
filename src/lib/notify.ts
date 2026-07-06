@@ -13,6 +13,9 @@ import type { ChannelMsg } from './channels'
 
 let _perm: boolean | null = null
 let _idSeq = 1
+let _escChannelReady = false
+
+const ESC_CHANNEL_ID = 'angel-escalations'
 
 async function ln() {
   try {
@@ -65,6 +68,65 @@ export async function notifyMessages(msgs: ChannelMsg[], channelName: string): P
           title,
           body,
           group: `nimue-ch-${channelName}`,
+        },
+      ],
+    })
+  } catch {
+    /* best-effort */
+  }
+}
+
+/**
+ * A MAX-importance Android notification channel so escalations produce a heads-up
+ * banner + sound + vibration — which Android mirrors to a paired Wear watch,
+ * waking it. Created once per session; no-op if it already exists.
+ */
+async function ensureEscalationChannel(LN: NonNullable<Awaited<ReturnType<typeof ln>>>): Promise<void> {
+  if (_escChannelReady) return
+  try {
+    await LN.createChannel?.({
+      id: ESC_CHANNEL_ID,
+      name: 'Angel OS Escalations',
+      description: 'Urgent escalations — outages, flags, and alerts routed from the AI Bus.',
+      importance: 5, // IMPORTANCE_HIGH → heads-up + wakes a paired watch
+      visibility: 1, // VISIBILITY_PUBLIC — show on the lock screen
+      vibration: true,
+      lights: true,
+    })
+  } catch {
+    /* channel API unavailable — schedule() still fires a default notification */
+  }
+  _escChannelReady = true
+}
+
+/**
+ * Fire a high-priority escalation alert. Unlike notifyMessages, this fires even
+ * when foregrounded — an escalation is urgent by definition. Collapses a burst
+ * into one heads-up notification on the dedicated MAX-importance channel.
+ */
+export async function notifyEscalation(
+  items: Array<{ title: string; body: string; priority?: number }>,
+): Promise<void> {
+  if (!items.length) return
+  const ok = await ensureNotifPermission()
+  if (!ok) return
+  const LN = await ln()
+  if (!LN) return
+  await ensureEscalationChannel(LN)
+
+  const latest = items[items.length - 1]
+  const title = items.length > 1 ? `⚠️ ${items.length} escalations` : latest.title || '⚠️ Escalation'
+  const body = (latest.body || 'New escalation').slice(0, 200)
+
+  try {
+    await LN.schedule({
+      notifications: [
+        {
+          id: (_idSeq = (_idSeq % 2147483646) + 1),
+          title,
+          body,
+          channelId: ESC_CHANNEL_ID,
+          group: 'nimue-escalations',
         },
       ],
     })

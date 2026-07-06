@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Geist, Orbitron, Rajdhani } from 'next/font/google'
 import './globals.css'
 import ToastHost from '@/components/ToastHost'
+import EscalationWatch from '@/components/EscalationWatch'
 
 // Fonts — all self-hosted by next/font so they ship in the offline Capacitor
 // bundle. Geist Sans is the body/chrome font to MATCH Core (Core uses Geist via
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <ToastHost />
+        <EscalationWatch />
       </body>
     </html>
   )
