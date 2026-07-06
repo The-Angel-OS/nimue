@@ -11,11 +11,12 @@
  * `speechSynthesis` API silently no-ops inside the Capacitor WebView).
  */
 
-export async function nativeSpeak(opts: { text: string; rate?: number; pitch?: number }): Promise<void> {
+export async function nativeSpeak(opts: { text: string; rate?: number; pitch?: number; lang?: string }): Promise<void> {
   const { TextToSpeech } = await import('@capacitor-community/text-to-speech')
+  const { getLang } = await import('./lang')
   await TextToSpeech.speak({
     text: opts.text,
-    lang: 'en-US',
+    lang: opts.lang ?? getLang(),
     rate: opts.rate ?? 1.0,
     pitch: opts.pitch ?? 1.0,
     volume: 1.0,

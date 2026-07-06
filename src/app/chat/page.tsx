@@ -14,6 +14,7 @@ import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
+import { CollapsibleText } from '@/components/CollapsibleText'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
@@ -161,6 +162,8 @@ function ChatInner() {
   // Decaying poll: cheap on idle channels, snappy when there's activity.
   const POLL_MIN = 2500
   const POLL_MAX = 30000
+  // Open with a tiny window; older pages come in on scroll-up.
+  const INITIAL_LIMIT = 5
   const pollDelayRef = useRef(POLL_MIN)
   const wake = () => {
     pollDelayRef.current = POLL_MIN
@@ -217,7 +220,8 @@ function ChatInner() {
     installCortex() // wake Nimue's cortex (borrowed mind) — idempotent, post-auth
     ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
     if (!spaceId || !channelSlug) return
-    loadChannelHistory(spaceId, channelSlug)
+    // Small initial window (5) for a fast open; scroll up loads older pages.
+    loadChannelHistory(spaceId, channelSlug, undefined, INITIAL_LIMIT)
       .then((page) => {
         msgsRef.current = page.messages
         setMsgs(page.messages)
@@ -241,10 +245,15 @@ function ChatInner() {
         const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 80 : true
         const before = msgsRef.current.length
         const knownIds = new Set(msgsRef.current.map((m) => m.id))
-        if (merge(page.messages)) {
+        // Only merge NEW/updated messages — never the older ones the 15-wide poll
+        // includes, so the small initial window stays small until the user scrolls
+        // up (loadOlder owns backfilling). createdAt is ISO → lexical compare.
+        const newest = msgsRef.current.length ? msgsRef.current[msgsRef.current.length - 1].createdAt : ''
+        const relevant = page.messages.filter((m) => knownIds.has(m.id) || m.createdAt >= newest)
+        if (merge(relevant)) {
           pollDelayRef.current = POLL_MIN // activity → stay snappy
           // Backgrounded? notify about genuinely-new messages from others.
-          const fresh = page.messages.filter((m) => !knownIds.has(m.id) && m.authorId !== meRef.current)
+          const fresh = relevant.filter((m) => !knownIds.has(m.id) && m.authorId !== meRef.current)
           if (fresh.length) void notifyMessages(fresh, channelName)
           if (atBottom) scrollToBottom()
           else setNewCount((n) => n + Math.max(0, msgsRef.current.length - before)) // jump pill
@@ -411,7 +420,7 @@ function ChatInner() {
                     wordBreak: 'break-word',
                   }}
                 >
-                  {m.text}
+                  <CollapsibleText text={m.text} />
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
                 <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>

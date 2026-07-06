@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { nativeSpeak, nativeStopTTS } from '@/lib/tts'
+import { getLang } from '@/lib/lang'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
 
@@ -109,6 +110,7 @@ export function ReadAloudButton({ text, label, feminine = false }: { text: strin
     const gen = ++genRef.current
     const utt = new SpeechSynthesisUtterance(spoken)
     utt.rate = feminine ? 0.9 : 0.95 // slightly slower for the Primer cadence
+    utt.lang = getLang()
     if (feminine) {
       const v = voiceRef.current || pickFeminineVoice()
       if (v) utt.voice = v

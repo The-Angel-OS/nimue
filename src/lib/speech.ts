@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { nativeSpeak, nativeStopTTS } from './tts'
+import { getLang } from './lang'
 import { logClientError } from './log'
 
 // ── Text-to-speech ──────────────────────────────────────────────────────────
@@ -88,6 +89,7 @@ export function useSpeech() {
       const utt = new SpeechSynthesisUtterance(text)
       utt.rate = 1.0
       utt.pitch = 1.0
+      utt.lang = getLang()
       const voices = synth.getVoices()
       const preferred = voices.find(
         (v) =>

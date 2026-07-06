@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
+import { LanguageChooser } from '@/components/LanguageChooser'
 import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
@@ -180,6 +181,9 @@ export default function BridgePage() {
           <span>No endeavor connected</span>
         )}
       </div>
+
+      {/* Language chooser — sets the read-aloud voice language (translation later). */}
+      <LanguageChooser />
 
       {/* Daily Bread — the first instance of the reusable HomeReaderWidget: the
           3-verses-a-day journey through the canon, with a Primer-style feminine
