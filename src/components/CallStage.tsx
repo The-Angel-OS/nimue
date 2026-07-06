@@ -44,6 +44,17 @@ export function CallStage({
   const [sideBySide, setSideBySide] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
+  // Put the phone into voice-communication mode for the life of the call so
+  // WebRTC audio uses the VoIP path (HW echo-cancellation/AGC, low latency)
+  // instead of the media path — the fix for the remaining choppiness after the
+  // rAF starvation was resolved. Restored on leave. No-op on web.
+  useEffect(() => {
+    void import('@/lib/audioMode').then((m) => m.setCommunicationMode(true))
+    return () => {
+      void import('@/lib/audioMode').then((m) => m.setCommunicationMode(false))
+    }
+  }, [])
+
   // Re-snapshot participants on room events (structural changes), and animate the
   // audio-level rings on a THROTTLED timer — NOT requestAnimationFrame.
   //
