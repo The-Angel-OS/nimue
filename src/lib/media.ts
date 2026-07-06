@@ -9,6 +9,7 @@
  */
 
 import { apiFetch, payloadFetch, getCurrentEnterprise, absUrl } from './payload-client'
+import { imagesFromAttachments } from './leo'
 
 export interface UploadedMedia {
   mediaId: number | string
@@ -42,6 +43,35 @@ export async function listImages(limit = 60): Promise<MediaImage[]> {
       createdAt: (d.createdAt as string) || undefined,
     }))
     .filter((m) => m.url)
+}
+
+/**
+ * Images posted to a specific CHANNEL — flattened from message attachments in
+ * that space+channel, newest first. This is the channel-scoped media view (and
+ * what Nimue Wear will cycle through). Deduped by url.
+ */
+export async function listChannelImages(spaceId: string, channelSlug: string, limit = 50): Promise<MediaImage[]> {
+  const q =
+    `/api/messages?where[space][equals]=${encodeURIComponent(spaceId)}` +
+    `&where[channel][equals]=${encodeURIComponent(channelSlug)}` +
+    `&sort=-createdAt&limit=${limit}&depth=2`
+  const res = await apiFetch(q)
+  const data = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
+  const out: MediaImage[] = []
+  const seen = new Set<string>()
+  for (const d of data?.docs ?? []) {
+    for (const img of imagesFromAttachments(d.attachments)) {
+      if (!img.url || seen.has(img.url)) continue
+      seen.add(img.url)
+      out.push({
+        id: img.mediaId != null ? String(img.mediaId) : img.url,
+        url: img.url,
+        alt: img.alt,
+        createdAt: (d.createdAt as string) || undefined,
+      })
+    }
+  }
+  return out
 }
 
 // Cache resolved tenant ids per host so we don't re-query each upload.

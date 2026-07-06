@@ -8,21 +8,29 @@
  * images are preloaded so paging is instant. This is the foundation the Wear
  * variant will reuse to cycle a channel's media.
  */
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { listImages, type MediaImage } from '@/lib/media'
+import { useSearchParams } from 'next/navigation'
+import { listImages, listChannelImages, type MediaImage } from '@/lib/media'
 
-export default function MediaViewerPage() {
+function MediaViewer() {
+  const sp = useSearchParams()
+  const spaceId = sp.get('space') || ''
+  const channelSlug = sp.get('channel') || ''
+  const channelName = sp.get('name') || channelSlug
+  const scoped = !!(spaceId && channelSlug)
+
   const [images, setImages] = useState<MediaImage[] | null>(null)
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const touchX = useRef<number | null>(null)
 
   useEffect(() => {
-    listImages(80)
+    const load = scoped ? listChannelImages(spaceId, channelSlug, 60) : listImages(80)
+    load
       .then(setImages)
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
-  }, [])
+  }, [scoped, spaceId, channelSlug])
 
   const count = images?.length ?? 0
   const go = (dir: 1 | -1) => setI((n) => (count ? (n + dir + count) % count : 0))
@@ -73,8 +81,11 @@ export default function MediaViewerPage() {
           gap: 8,
         }}
       >
-        <Link href="/" style={{ color: 'var(--lcars-amber)', fontSize: '0.7rem', letterSpacing: '0.16em', textDecoration: 'none' }}>
-          ← BRIDGE
+        <Link
+          href={scoped ? `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}` : '/'}
+          style={{ color: 'var(--lcars-amber)', fontSize: '0.7rem', letterSpacing: '0.16em', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55%' }}
+        >
+          ← {scoped ? `#${channelName}` : 'BRIDGE'}
         </Link>
         <span style={{ fontSize: '0.62rem', letterSpacing: '0.18em', color: 'var(--lcars-blue)' }}>
           {count ? `${i + 1} / ${count}` : 'MEDIA'}
@@ -93,7 +104,7 @@ export default function MediaViewerPage() {
         )}
         {!err && images && count === 0 && (
           <p style={{ color: 'var(--lcars-text-muted)', fontSize: '0.72rem', letterSpacing: '0.14em', padding: '1rem', textAlign: 'center' }}>
-            No images in this endeavor&apos;s library yet.
+            No images {scoped ? 'in this channel' : "in this endeavor's library"} yet.
           </p>
         )}
         {cur && (
@@ -135,6 +146,14 @@ export default function MediaViewerPage() {
         </div>
       )}
     </main>
+  )
+}
+
+export default function MediaViewerPage() {
+  return (
+    <Suspense fallback={<main style={{ minHeight: '100dvh', background: '#05050b' }} />}>
+      <MediaViewer />
+    </Suspense>
   )
 }
 

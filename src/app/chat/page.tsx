@@ -382,11 +382,22 @@ function ChatInner() {
   return (
     <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(2.2rem + env(safe-area-inset-top))' }}>
       {railTop}
-      <header style={{ padding: '0 1rem 0.5rem' }}>
-        <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ {spaceName.toUpperCase() || 'CHANNELS'}
+      <header style={{ padding: '0 1rem 0.5rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ minWidth: 0 }}>
+          <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
+            ‹ {spaceName.toUpperCase() || 'CHANNELS'}
+          </Link>
+          <button type="button" onClick={openSwitcher} style={{ marginTop: 4, padding: 0, border: 'none', background: 'transparent', fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)', cursor: 'pointer', textAlign: 'left', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} aria-label="Switch channel"># {channelName} <span style={{ fontSize: '0.7rem', color: 'var(--lcars-text-muted)' }}>▾</span></button>
+        </div>
+        {/* Toggle to this channel's media gallery. */}
+        <Link
+          href={`/media?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}`}
+          aria-label="Channel media"
+          title="Channel media"
+          style={{ flexShrink: 0, marginTop: 2, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, borderRadius: 9, border: '1px solid rgba(150,170,210,0.3)', color: 'var(--lcars-amber)', textDecoration: 'none' }}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
         </Link>
-        <button type="button" onClick={openSwitcher} style={{ marginTop: 4, padding: 0, border: 'none', background: 'transparent', fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)', cursor: 'pointer', textAlign: 'left' }} aria-label="Switch channel"># {channelName} <span style={{ fontSize: '0.7rem', color: 'var(--lcars-text-muted)' }}>▾</span></button>
       </header>
 
       <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10, position: 'relative' }}>
