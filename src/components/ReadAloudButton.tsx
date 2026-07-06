@@ -9,8 +9,15 @@
  * any in-flight speech so the audio never outlives the page it belongs to.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { nativeSpeak, nativeStopTTS } from '@/lib/tts'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
+
+// On-device the browser speechSynthesis silently no-ops (Android WebView doesn't
+// bridge it to the platform TTS) — use the native TextToSpeech plugin there.
+// See src/lib/speech.ts for the same rationale.
+const TTS_IS_NATIVE = typeof window !== 'undefined' && Capacitor.isNativePlatform()
 
 // Names that reliably map to a feminine voice across Android/desktop WebViews.
 const FEMININE = /female|woman|samantha|victoria|zira|karen|moira|tessa|fiona|susan|serena|allison|ava|joanna|salli|kimberly|amy|nicole|google uk english female|google us english/i
@@ -53,9 +60,12 @@ export function ReadAloudButton({ text, label, feminine = false }: { text: strin
   const [supported, setSupported] = useState(true)
   const uttRef = useRef<SpeechSynthesisUtterance | null>(null)
   const voiceRef = useRef<SpeechSynthesisVoice | null>(null)
+  // Guards a late-resolving native speak() from clearing a newer turn's state.
+  const genRef = useRef(0)
 
   useEffect(() => {
-    setSupported(typeof window !== 'undefined' && 'speechSynthesis' in window)
+    // Native always has TTS; web depends on speechSynthesis.
+    setSupported(TTS_IS_NATIVE || (typeof window !== 'undefined' && 'speechSynthesis' in window))
     if (!feminine || typeof window === 'undefined' || !('speechSynthesis' in window)) return
     // Voices can load asynchronously — grab now and on the voiceschanged event.
     const load = () => {
@@ -67,7 +77,9 @@ export function ReadAloudButton({ text, label, feminine = false }: { text: strin
   }, [feminine])
 
   const stop = useCallback(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+    genRef.current++
+    if (TTS_IS_NATIVE) void nativeStopTTS()
+    else if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
     setReading(false)
   }, [])
 
@@ -75,13 +87,26 @@ export function ReadAloudButton({ text, label, feminine = false }: { text: strin
   useEffect(() => stop, [text, stop])
 
   const toggle = useCallback(() => {
-    if (!('speechSynthesis' in window)) return
     if (reading) {
       stop()
       return
     }
     const spoken = plain(text)
     if (!spoken) return
+
+    if (TTS_IS_NATIVE) {
+      const gen = ++genRef.current
+      setReading(true)
+      nativeSpeak({ text: spoken, rate: feminine ? 0.9 : 0.95, pitch: feminine ? 1.1 : 1.0 })
+        .catch(() => {})
+        .finally(() => {
+          if (genRef.current === gen) setReading(false)
+        })
+      return
+    }
+
+    if (!('speechSynthesis' in window)) return
+    const gen = ++genRef.current
     const utt = new SpeechSynthesisUtterance(spoken)
     utt.rate = feminine ? 0.9 : 0.95 // slightly slower for the Primer cadence
     if (feminine) {
@@ -89,8 +114,8 @@ export function ReadAloudButton({ text, label, feminine = false }: { text: strin
       if (v) utt.voice = v
       utt.pitch = 1.05
     }
-    utt.onend = () => setReading(false)
-    utt.onerror = () => setReading(false)
+    utt.onend = () => { if (genRef.current === gen) setReading(false) }
+    utt.onerror = () => { if (genRef.current === gen) setReading(false) }
     uttRef.current = utt
     window.speechSynthesis.speak(utt)
     setReading(true)

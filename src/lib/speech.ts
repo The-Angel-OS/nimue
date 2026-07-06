@@ -17,25 +17,73 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
+import { nativeSpeak, nativeStopTTS } from './tts'
 import { logClientError } from './log'
 
 // ── Text-to-speech ──────────────────────────────────────────────────────────
 
+/**
+ * Read-aloud toggle. Start/stoppable: press to speak the message, press again
+ * (or press another message's button) to stop.
+ *
+ * TTS ENGINE (260705): on a native platform we use the NATIVE Android
+ * TextToSpeech via @capacitor-community/text-to-speech — the browser
+ * `speechSynthesis` API is present in the Capacitor WebView but silently
+ * no-ops on-device (Android System WebView doesn't bridge it to the platform
+ * TTS engine — the exact mirror of the STT WebView gap documented below). On
+ * the web (dev) we keep the Web Speech Synthesis path. Same `{ speaking,
+ * toggle }` interface either way, so callers are unchanged.
+ */
+const TTS_IS_NATIVE = typeof window !== 'undefined' && Capacitor.isNativePlatform()
+
 export function useSpeech() {
   const [speaking, setSpeaking] = useState(false)
+  // Bumped on every start/stop so a resolving speak() from an older turn can't
+  // clear the state of a newer one (start A → start B → A resolves late).
+  const genRef = useRef(0)
   const uttRef = useRef<SpeechSynthesisUtterance | null>(null)
+
+  const stopWeb = useCallback(() => {
+    if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
+  }, [])
 
   const toggle = useCallback(
     (text: string) => {
-      const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
-      if (!synth) return
-
       if (speaking) {
-        synth.cancel()
+        genRef.current++
+        if (TTS_IS_NATIVE) void nativeStopTTS()
+        else stopWeb()
         setSpeaking(false)
         return
       }
 
+      const gen = ++genRef.current
+      setSpeaking(true)
+
+      if (TTS_IS_NATIVE) {
+        // speak() resolves when the utterance finishes (or is stopped); QUEUE_FLUSH
+        // semantics mean starting a new one interrupts any in-flight speech.
+        nativeSpeak({ text, rate: 1.0, pitch: 1.0 })
+          .catch((err) => {
+            void logClientError({
+              source: 'nimue/tts',
+              message: `Native read-aloud failed: ${err instanceof Error ? err.message : String(err)}`,
+              details: err instanceof Error ? err.stack || err.message : String(err),
+              toast: true,
+            })
+          })
+          .finally(() => {
+            if (genRef.current === gen) setSpeaking(false)
+          })
+        return
+      }
+
+      // Web fallback (dev / browser)
+      const synth = window.speechSynthesis
+      if (!synth) {
+        setSpeaking(false)
+        return
+      }
       synth.cancel()
       const utt = new SpeechSynthesisUtterance(text)
       utt.rate = 1.0
@@ -47,18 +95,23 @@ export function useSpeech() {
           (v.name.includes('Natural') || v.name.includes('Samantha') || v.name.includes('Google')),
       )
       if (preferred) utt.voice = preferred
-      utt.onend = () => setSpeaking(false)
-      utt.onerror = () => setSpeaking(false)
+      utt.onend = () => {
+        if (genRef.current === gen) setSpeaking(false)
+      }
+      utt.onerror = () => {
+        if (genRef.current === gen) setSpeaking(false)
+      }
       uttRef.current = utt
       synth.speak(utt)
-      setSpeaking(true)
     },
-    [speaking],
+    [speaking, stopWeb],
   )
 
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
+      genRef.current++
+      if (TTS_IS_NATIVE) void nativeStopTTS()
+      else if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
     }
   }, [])
 
