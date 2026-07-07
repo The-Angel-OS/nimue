@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeo, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
+import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
 import '@/lib/reflexes'
 import { installCortex } from '@/lib/cortex'
@@ -86,6 +87,17 @@ function ChatInner() {
   inputRef.current = input
   const voiceReplyPendingRef = useRef(false)
   const { speaking, toggle: toggleSpeak } = useSpeech()
+
+  // Re-stage any photo recovered after Android killed us mid-camera (fail-soft).
+  useEffect(() => {
+    takeRecoveredPhotoBlobs()
+      .then((blobs) => {
+        if (blobs.length) {
+          setPending((p) => [...p, ...blobs.map((b) => ({ blob: b, preview: URL.createObjectURL(b) }))])
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     try {
