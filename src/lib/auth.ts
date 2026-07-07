@@ -17,6 +17,7 @@ import {
   getAuthToken,
   getCurrentEnterprise,
   payloadFetch,
+  apiFetch,
 } from './payload-client'
 import { apexOf } from './enterprise'
 
@@ -85,4 +86,53 @@ export async function getMe(): Promise<AuthUser | null> {
 
 export function isAuthed(): boolean {
   return Boolean(getAuthToken())
+}
+
+export interface GuardianAngelResult {
+  ok: boolean
+  /** The angel's URL, when provisioned/returned. */
+  url?: string
+  /** True when the user already had an angel (returned, not freshly minted). */
+  alreadyExisted?: boolean
+  /** True when self-provisioning is dark on the server (flag off) — expected pre-launch. */
+  disabled?: boolean
+}
+
+/**
+ * THE MAGNETIC ANCHOR — ensure this user has their home guardian angel.
+ *
+ * Every Nimue user is born attached to a personal guardian-angel portal on the
+ * platform (spacesangels.com) — no "create an account" seam, it just exists from
+ * the first sign-in. This calls the idempotent claim endpoint, so it's safe to
+ * run on every login and every app-open: first time it provisions, after that it
+ * hands the same angel back.
+ *
+ * Only meaningful on the PLATFORM node (that's where personal angels live), so it
+ * no-ops on other enterprises. Fail-soft — never blocks sign-in.
+ *
+ * @see Core: src/endpoints/claim-guardian-angel.ts
+ */
+export async function ensureGuardianAngel(): Promise<GuardianAngelResult> {
+  const ent = getCurrentEnterprise()
+  const isPlatform = ent.id === 'platform' || /spacesangels\.com/i.test(ent.baseUrl)
+  if (!isPlatform) return { ok: false }
+
+  try {
+    const res = await apiFetch('/api/provision-ops/claim-guardian-angel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    // 403 = self-provisioning not enabled on this node yet (expected pre-launch).
+    if (res.status === 403) return { ok: false, disabled: true }
+    const data = (await res.json().catch(() => ({}))) as {
+      url?: string
+      alreadyExisted?: boolean
+    }
+    if (!res.ok) return { ok: false }
+    return { ok: true, url: data.url, alreadyExisted: data.alreadyExisted }
+  } catch {
+    // Offline / transient — the next app-open retries. Never surface to the user.
+    return { ok: false }
+  }
 }

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { login, getMe, hydrateToken, type AuthUser } from '@/lib/auth'
+import { login, getMe, hydrateToken, ensureGuardianAngel, type AuthUser } from '@/lib/auth'
 import { startGoogleLogin } from '@/lib/oauth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 
@@ -52,6 +52,8 @@ export default function LoginPage() {
     try {
       const user = await login(email.trim(), password)
       setMe(user)
+      // Magnetic anchor: ensure their home guardian angel exists before they land.
+      await ensureGuardianAngel().catch(() => null)
       router.push('/portals')
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Login failed')
@@ -66,6 +68,8 @@ export default function LoginPage() {
     try {
       await startGoogleLogin()
       setMe(await getMe().catch(() => null))
+      // Magnetic anchor: ensure their home guardian angel exists before they land.
+      await ensureGuardianAngel().catch(() => null)
       router.push('/portals')
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Google sign-in failed')
