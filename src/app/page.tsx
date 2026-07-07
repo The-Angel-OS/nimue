@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
@@ -14,6 +15,32 @@ function stardate(): string {
   return `${now.getFullYear()}.${String(dayOfYear).padStart(3, '0')}`
 }
 
+const quietLink: React.CSSProperties = {
+  color: 'var(--lcars-blue)',
+  fontSize: '0.9rem',
+  letterSpacing: '0.02em',
+  textDecoration: 'none',
+  opacity: 0.95,
+}
+const quietLinkDim: React.CSSProperties = {
+  color: 'var(--lcars-text-muted)',
+  fontSize: '0.78rem',
+  letterSpacing: '0.02em',
+  textDecoration: 'none',
+}
+
+/** Google "G" mark for the Continue-with-Google button. */
+function GoogleGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  )
+}
+
 export default function BridgePage() {
   const [platform, setPlatform] = useState('web')
   const [date, setDate] = useState('—')
@@ -21,6 +48,31 @@ export default function BridgePage() {
   const [version, setVersion] = useState<string>('')
   const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
   const [bread, setBread] = useState<DailyBread | null>(null)
+  // null = still resolving the saved token; false = signed out; true = signed in.
+  const [authed, setAuthed] = useState<boolean | null>(null)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authErr, setAuthErr] = useState<string | null>(null)
+  const router = useRouter()
+
+  // Continue with Google — native account chooser flow; lands them at their angel.
+  async function continueWithGoogle() {
+    setAuthBusy(true)
+    setAuthErr(null)
+    try {
+      const [{ getMe, ensureGuardianAngel }, { startGoogleLogin }] = await Promise.all([
+        import('@/lib/auth'),
+        import('@/lib/oauth'),
+      ])
+      await startGoogleLogin()
+      await getMe().catch(() => null)
+      await ensureGuardianAngel().catch(() => null)
+      router.push('/leo')
+    } catch (e) {
+      setAuthErr(e instanceof Error ? e.message : 'Sign-in failed')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
 
   useEffect(() => {
     setDate(stardate())
@@ -34,7 +86,9 @@ export default function BridgePage() {
       .then(({ Capacitor }) => setPlatform(Capacitor.getPlatform()))
       .catch(() => setPlatform('web'))
     // Restore the saved bearer token for the active enterprise (if any).
-    import('@/lib/auth').then(({ hydrateToken }) => hydrateToken()).catch(() => {})
+    import('@/lib/auth')
+      .then(async ({ hydrateToken }) => setAuthed(Boolean(await hydrateToken())))
+      .catch(() => setAuthed(false))
     // Version stamp — so we know on sight whether a rev actually landed.
     import('@capacitor/app')
       .then(({ App }) => App.getInfo())
@@ -71,6 +125,74 @@ export default function BridgePage() {
   }
 
   const native = platform === 'android' || platform === 'ios'
+
+  // ── Logged-out home v2 — one screen, one action. The free/open content and the
+  // enterprise switcher stay reachable ("visible but hidden") behind quiet links,
+  // so a first-time user sees only: their angel is waiting → Continue with Google.
+  if (authed === false) {
+    return (
+      <main
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 'clamp(1rem, 3vh, 1.8rem)',
+          textAlign: 'center',
+          padding: 'calc(1rem + env(safe-area-inset-top)) 1.5rem calc(1.5rem + env(safe-area-inset-bottom))',
+        }}
+      >
+        <button
+          type="button"
+          onClick={pulse}
+          aria-label="The Angel OS"
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', width: 'min(40vh, 60vw, 200px)', maxWidth: 200, WebkitTapHighlightColor: 'transparent' }}
+        >
+          <StarfleetSacredSVG className="w-full h-auto" />
+        </button>
+
+        <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
+          <h1 style={{ fontSize: 'clamp(1.5rem, 5vw, 2rem)', letterSpacing: '0.28em', fontWeight: 700, color: 'var(--lcars-amber)', textShadow: '0 0 18px rgba(245,166,35,0.35)', paddingLeft: '0.28em' }}>
+            NIMUE
+          </h1>
+          <p style={{ marginTop: 10, fontSize: '0.95rem', letterSpacing: '0.02em', color: 'var(--lcars-text)', opacity: 0.9 }}>
+            Your guardian angel is waiting.
+          </p>
+        </div>
+
+        {/* Primary — the one action. */}
+        <button
+          type="button"
+          onClick={continueWithGoogle}
+          disabled={authBusy}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
+            width: 'min(88vw, 380px)', padding: '0.95rem 1.25rem', borderRadius: 999,
+            background: '#fff', color: '#1f1f1f', border: 'none',
+            fontSize: '1rem', fontWeight: 600, letterSpacing: '0.01em',
+            cursor: authBusy ? 'default' : 'pointer', opacity: authBusy ? 0.7 : 1,
+            boxShadow: '0 6px 24px rgba(245,166,35,0.18)', WebkitTapHighlightColor: 'transparent',
+          }}
+        >
+          <GoogleGlyph />
+          {authBusy ? 'Connecting…' : 'Continue with Google'}
+        </button>
+        {authErr && (
+          <p style={{ color: 'var(--lcars-red)', fontSize: '0.8rem', maxWidth: 340 }}>{authErr}</p>
+        )}
+
+        {/* Visible but hidden — quiet escape hatches. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
+          <Link href="/browse" style={quietLink}>Look around first →</Link>
+          <div style={{ display: 'flex', gap: 18, justifyContent: 'center' }}>
+            <Link href="/login" style={quietLinkDim}>Other sign-in options</Link>
+            <Link href="/enterprises" style={quietLinkDim}>Find an enterprise</Link>
+          </div>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main
@@ -356,7 +478,7 @@ export default function BridgePage() {
               textDecoration: 'none',
             }}
           >
-            AUTHORIZE
+            {authed ? 'ACCOUNT' : 'SIGN IN'}
           </Link>
           <Link
             href="/browse"
