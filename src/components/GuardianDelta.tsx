@@ -23,6 +23,7 @@ import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { resolveLeoChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
+import { sendChannelMessage } from '@/lib/channels'
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -86,28 +87,65 @@ export function GuardianDelta() {
     }
   }, [])
 
-  // The one-turn loop: heard → ask → speak the reply.
+  // The one-turn loop: persist the utterance → trigger LEO → speak the reply.
+  //
+  // Mirrors /chat's proven path (post the user message, THEN /api/leo/stream) so
+  // LEO actually replies. The reply is read from the CHANNEL (poll), not the SSE
+  // body: on native the buffered stream can resolve with empty text even though
+  // leo-stream persisted the reply (or a visible error) to the channel. Polling
+  // the channel is the source of truth, so the delta is never silently stuck.
   const onHeard = useCallback(
-    (heard: string) => {
+    async (heard: string) => {
       const text = heard.trim()
       const ch = channelRef.current
       if (!text || !ch) return
       setLast({ role: 'user', text })
       setThinking(true)
       setErr(null)
-      askLeo(text, { spaceId: ch.spaceId, channelSlug: ch.channelSlug })
-        .then((reply) => {
-          setThinking(false)
-          const replyText = reply.text?.trim()
-          if (replyText) {
-            setLast({ role: 'leo', text: replyText })
-            toggleSpeak(replyText) // → speaking; useSpeech flips `speaking` off on end
+
+      // Marker so we only accept a LEO message NEWER than this turn.
+      const since = new Date().toISOString()
+
+      // 1) Persist the utterance to the guardian channel (shows in the thread).
+      try {
+        await sendChannelMessage(ch.spaceId, ch.channelSlug, text)
+      } catch {
+        /* non-fatal — still trigger LEO below */
+      }
+
+      // 2) Trigger LEO. Take the streamed text if we get it (fast path); ignore
+      //    its errors — the poll below is the reliable source.
+      const fast = askLeo(text, { spaceId: ch.spaceId, channelSlug: ch.channelSlug })
+        .then((r) => r.text?.trim() || '')
+        .catch(() => '')
+
+      const fastText = await fast
+      let replyText = fastText
+
+      // 3) Fallback: if the stream came back empty, poll the channel for LEO's
+      //    newest reply (leo-stream persists it — real answer or a visible error).
+      if (!replyText) {
+        for (let i = 0; i < 6 && !replyText; i++) {
+          await new Promise((r) => setTimeout(r, 1500))
+          try {
+            const page = await loadHistory(ch, undefined, 4)
+            const leoMsg = [...page.messages]
+              .reverse()
+              .find((m) => m.role === 'leo' && m.createdAt > since && m.text.trim())
+            if (leoMsg) replyText = leoMsg.text.trim()
+          } catch {
+            /* keep polling */
           }
-        })
-        .catch((e) => {
-          setThinking(false)
-          setErr(e instanceof Error ? e.message : 'Your guardian is unreachable right now.')
-        })
+        }
+      }
+
+      setThinking(false)
+      if (replyText) {
+        setLast({ role: 'leo', text: replyText })
+        toggleSpeak(replyText) // → speaking; useSpeech flips `speaking` off on end
+      } else {
+        setErr('Your guardian didn’t answer that time — tap the last message to open the thread and try again.')
+      }
     },
     [toggleSpeak],
   )
@@ -184,6 +222,20 @@ export function GuardianDelta() {
       >
         <StarfleetSacredSVG className="w-full h-auto" />
       </button>
+
+      {/* Presence — you're connected to your Guardian Angel. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.55rem', letterSpacing: '0.16em', color: channel ? 'var(--lcars-green)' : 'var(--lcars-text-muted)' }}>
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            background: channel ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+            animation: channel ? 'lcars-heartbeat 2s ease-in-out infinite' : undefined,
+          }}
+        />
+        {channel ? 'GUARDIAN ANGEL · CONNECTED' : 'CONNECTING TO YOUR ANGEL…'}
+      </div>
 
       {/* State label */}
       <div
