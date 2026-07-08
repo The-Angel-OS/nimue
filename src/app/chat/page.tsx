@@ -15,7 +15,7 @@ import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
-import { CollapsibleText } from '@/components/CollapsibleText'
+import { ChatMarkdown } from '@/components/ChatMarkdown'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
@@ -443,7 +443,7 @@ function ChatInner() {
                     wordBreak: 'break-word',
                   }}
                 >
-                  <CollapsibleText text={m.text} />
+                  <ChatMarkdown text={m.text} />
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
                 <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>
