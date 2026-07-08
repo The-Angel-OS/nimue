@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
+import { GuardianDelta } from '@/components/GuardianDelta'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import type { DailyBread } from '@/lib/works'
@@ -215,21 +216,10 @@ export default function BridgePage() {
         <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-lavender)' }} />
       </div>
 
-      <button
-        type="button"
-        onClick={pulse}
-        aria-label="Pulse the delta"
-        style={{
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          width: 'min(42vh, 52vw, 220px)',
-          maxWidth: 220,
-          WebkitTapHighlightColor: 'transparent',
-        }}
-      >
-        <StarfleetSacredSVG className="w-full h-auto" />
-      </button>
+      {/* The delta is now the voice-first Guardian Angel: tap → speak → your
+          angel answers aloud → last message shows beneath. Falls back to a
+          haptic-only pulse when voice is toggled off or the mic is absent. */}
+      <GuardianDelta />
 
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1
