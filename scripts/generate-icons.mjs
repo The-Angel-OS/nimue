@@ -69,7 +69,7 @@ async function compose(size, dest, { bg = TRANSPARENT, scale = 0.66, circle = fa
 console.log('Nimue icons from', SRC)
 for (const [d, [legacy, fg]] of Object.entries(DENSITIES)) {
   const dir = `${RES}/mipmap-${d}`
-  await compose(fg, `${dir}/ic_launcher_foreground.png`, { scale: 0.66 }) // transparent, masked by launcher
+  await compose(fg, `${dir}/ic_launcher_foreground.png`, { scale: 1.0 }) // transparent, masked by launcher
   await compose(legacy, `${dir}/ic_launcher.png`, { bg: BG, scale: 0.8 }) // legacy square
   await compose(legacy, `${dir}/ic_launcher_round.png`, { bg: BG, scale: 0.66, circle: true }) // legacy round
   console.log(`  mipmap-${d}: launcher ${legacy}, foreground ${fg}`)
