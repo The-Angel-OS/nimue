@@ -16,23 +16,11 @@ import { getWork, type WorkDetail, type WorkDoc, type WorkPage } from '@/lib/wor
 import { absUrl } from '@/lib/payload-client'
 import { MarkdownView } from '@/components/MarkdownView'
 import { ReadAloudButton } from '@/components/ReadAloudButton'
+import { ReadAlong } from '@/components/ReadAlong'
+import { getWorkPosition, setWorkPosition } from '@/lib/workProgress'
 import { ZoomImage } from '@/components/Lightbox'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
-
-/** True on wide (tablet/desktop) viewports — drives the two-column reading
- *  layout so a wide screen reads like a page, not a narrow phone column. */
-function useIsWide(min = 900): boolean {
-  const [wide, setWide] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia(`(min-width: ${min}px)`)
-    const apply = () => setWide(mq.matches)
-    apply()
-    mq.addEventListener('change', apply)
-    return () => mq.removeEventListener('change', apply)
-  }, [min])
-  return wide
-}
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 20, background: 'var(--lcars-dark-bg)' }}>
@@ -193,7 +181,7 @@ function ReaderInner() {
           {work.type === 'document' ? (
             <DocumentReader work={work} activeDocId={activeDoc?.id} onSelect={selectDoc} />
           ) : (
-            <BookReader work={work} initialPageOrder={pageOrder} initialPageRef={pageRef} />
+            <BookReader work={work} soulId={soulId} initialPageOrder={pageOrder} initialPageRef={pageRef} />
           )}
         </>
       )}
@@ -276,18 +264,26 @@ interface BookGroup {
   indices: number[]
 }
 
-function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work: WorkDetail; initialPageOrder?: number; initialPageRef?: string }) {
+function BookReader({ work, soulId, initialPageOrder = 0, initialPageRef = '' }: { work: WorkDetail; soulId: string; initialPageOrder?: number; initialPageRef?: string }) {
   const pages: WorkPage[] = work.pages || []
+  const saved = React.useMemo(() => (soulId ? getWorkPosition(soulId) : null), [soulId])
   const [idx, setIdx] = useState(() => {
     // ref is the stable key (order differs by source); order is the fallback.
     if (initialPageRef) {
       const r = pages.findIndex((p) => p.ref === initialPageRef)
       if (r >= 0) return r
     }
-    if (!initialPageOrder) return 0
-    const i = pages.findIndex((p) => p.order === initialPageOrder)
-    return i >= 0 ? i : 0
+    if (initialPageOrder) {
+      const i = pages.findIndex((p) => p.order === initialPageOrder)
+      if (i >= 0) return i
+    }
+    // No deep-link → resume where they left off.
+    if (saved && saved.chapterIdx >= 0 && saved.chapterIdx < pages.length) return saved.chapterIdx
+    return 0
   })
+  // Continuous autoplay: set when a chapter finishes so the next one auto-reads.
+  const [continuous, setContinuous] = useState(false)
+  const goTo = (i: number) => { setContinuous(false); setIdx(i) }
 
   // Group pages into books (collection-of-books works). If nothing groups (a flat
   // book), `books` has a single anonymous group and we render the legacy strip.
@@ -307,7 +303,6 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
   const isCollection = books.length > 1
   const activeBookIdx = isCollection ? books.findIndex((b) => b.indices.includes(idx)) : 0
   const activeBook = books[activeBookIdx] ?? books[0]
-  const isWide = useIsWide()
 
   useEffect(() => { window.scrollTo({ top: 0 }) }, [idx])
 
@@ -330,18 +325,18 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
           <Chips
             items={books.map((b) => b.name)}
             activeIdx={activeBookIdx}
-            onPick={(bi) => setIdx(books[bi].indices[0])}
+            onPick={(bi) => goTo(books[bi].indices[0])}
           />
           {/* Level 2 — chapters within the selected book */}
           <Chips
             items={activeBook.indices.map(chapterLabel)}
             activeIdx={Math.max(0, activeBook.indices.indexOf(idx))}
-            onPick={(ci) => setIdx(activeBook.indices[ci])}
+            onPick={(ci) => goTo(activeBook.indices[ci])}
           />
         </>
       )}
       {!isCollection && (
-        <Chips items={pages.map(label)} activeIdx={idx} onPick={setIdx} />
+        <Chips items={pages.map(label)} activeIdx={idx} onPick={goTo} />
       )}
 
       {p && (
@@ -349,17 +344,34 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
           {p.image && (
             <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '0 0 0.6rem', flexWrap: 'wrap' }}>
+          <div style={{ margin: '0 0 0.6rem' }}>
             {p.title && <h2 style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0 }}>{p.title}</h2>}
-            {p.text && <ReadAloudButton text={p.text} />}
           </div>
-          {/* Two-column reading on a wide screen — a chapter reads like a page
-              instead of a narrow phone column. The chapter text has no images,
-              so columns flow cleanly. */}
+          {/* Primer read-along: segment highlight + auto-scroll + autoplay-next,
+              with resume. Tap any segment to read from there. */}
           {p.text && (
-            <div style={isWide ? { columnCount: 2, columnGap: '2.75rem', maxWidth: 1100, margin: '0 auto' } : undefined}>
-              <MarkdownView body={p.text} />
-            </div>
+            <ReadAlong
+              key={idx}
+              text={p.text}
+              autoPlay={continuous}
+              startSeg={saved && idx === saved.chapterIdx ? saved.segIdx : 0}
+              onSegment={(seg, total) =>
+                setWorkPosition(soulId, {
+                  chapterIdx: idx,
+                  segIdx: seg,
+                  percent: pages.length ? (idx + seg / Math.max(1, total)) / pages.length : undefined,
+                })
+              }
+              onChapterEnd={() => {
+                if (idx < pages.length - 1) {
+                  setWorkPosition(soulId, { chapterIdx: idx + 1, segIdx: 0 })
+                  setContinuous(true)
+                  setIdx(idx + 1)
+                } else {
+                  setContinuous(false)
+                }
+              }}
+            />
           )}
         </section>
       )}
@@ -368,8 +380,8 @@ function BookReader({ work, initialPageOrder = 0, initialPageRef = '' }: { work:
         prevLabel={idx > 0 ? label(pages[idx - 1], idx - 1) : null}
         nextLabel={idx < pages.length - 1 ? label(pages[idx + 1], idx + 1) : null}
         position={isCollection && activeBook ? `${activeBook.name} · ${idx + 1}/${pages.length}` : `${idx + 1} / ${pages.length}`}
-        onPrev={() => setIdx((i) => Math.max(0, i - 1))}
-        onNext={() => setIdx((i) => Math.min(pages.length - 1, i + 1))}
+        onPrev={() => goTo(Math.max(0, idx - 1))}
+        onNext={() => goTo(Math.min(pages.length - 1, idx + 1))}
       />
     </>
   )
