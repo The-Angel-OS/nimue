@@ -11,11 +11,25 @@
  */
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getFavoritePortal } from '@/lib/portals'
+import { setCurrentEnterprise } from '@/lib/payload-client'
 
 export function PortalRibbon({ backHref }: { backHref?: string }) {
   const router = useRouter()
   const [name, setName] = useState<string>('')
   const [host, setHost] = useState<string>('')
+
+  // Home button: jump straight to the chosen home portal (Discord "home"). If no
+  // home is set yet, fall back to the portal chooser.
+  function goHome() {
+    const fav = getFavoritePortal()
+    if (fav) {
+      setCurrentEnterprise(fav)
+      router.push('/spaces')
+    } else {
+      router.push('/portals')
+    }
+  }
 
   useEffect(() => {
     import('@/lib/payload-client')
@@ -75,11 +89,22 @@ export function PortalRibbon({ backHref }: { backHref?: string }) {
               e.stopPropagation()
               router.push(backHref)
             }}
-            style={{ color: 'var(--lcars-blue)', fontSize: '0.7rem', letterSpacing: '0.1em', paddingRight: 4 }}
+            style={{ color: 'var(--lcars-blue)', fontSize: '0.7rem', letterSpacing: '0.1em', paddingRight: 2 }}
           >
             ‹
           </span>
         )}
+        {/* Home — jump to your home portal (Discord-style). */}
+        <span
+          onClick={(e) => {
+            e.stopPropagation()
+            goHome()
+          }}
+          title="Go to your home portal"
+          style={{ color: 'var(--lcars-amber)', fontSize: '0.85rem', paddingRight: 2 }}
+        >
+          ⌂
+        </span>
         <span style={{ color: 'var(--lcars-green)', fontSize: '0.7rem' }}>⇄</span>
         <span
           style={{

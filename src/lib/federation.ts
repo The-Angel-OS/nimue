@@ -15,6 +15,8 @@ export interface DiscoveredEnterprise extends Enterprise {
   primaryColor?: string | null
   /** Which entry node surfaced this enterprise */
   via: string
+  /** Personal guardian-angel portal (badged + pinned as "home" in the chooser). */
+  isGuardianAngel?: boolean
 }
 
 // Entry nodes we trust to enumerate the federation (the https registry entries).
@@ -67,6 +69,7 @@ export function mapTenantToEnterprise(t: any, node: Enterprise): DiscoveredEnter
     primaryColor: b.primaryColor ?? null,
     tenantId: t?.id,
     via: node.name,
+    isGuardianAngel: t?.isGuardianAngel === true,
   }
 }
 

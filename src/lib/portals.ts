@@ -20,6 +20,38 @@ export interface MyPortal extends DiscoveredEnterprise {
   status?: string
 }
 
+const FAVORITE_KEY = 'nimue.favoritePortal'
+
+/** The user's chosen HOME portal (full object so Home can switch straight to it). */
+export function getFavoritePortal(): MyPortal | null {
+  try {
+    const raw = window.localStorage.getItem(FAVORITE_KEY)
+    return raw ? (JSON.parse(raw) as MyPortal) : null
+  } catch {
+    return null
+  }
+}
+
+/** Set (or clear, with null) the home portal. */
+export function setFavoritePortal(p: MyPortal | null): void {
+  try {
+    if (p) window.localStorage.setItem(FAVORITE_KEY, JSON.stringify(p))
+    else window.localStorage.removeItem(FAVORITE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Diocese/enterprise a portal belongs to, derived from its host. */
+export function dioceseOf(baseUrl: string): { label: string; color: string } {
+  const host = baseUrl.replace(/^https?:\/\//, '')
+  if (host.includes('kendev.co')) return { label: 'KENDEV', color: 'var(--lcars-blue)' }
+  if (host.includes('spacesangels.com')) return { label: 'ANGEL OS', color: 'var(--lcars-green)' }
+  // Unknown apex → show the registrable domain as the diocese label.
+  const parts = host.split('.')
+  return { label: (parts.slice(-2).join('.') || host).toUpperCase(), color: 'var(--lcars-lavender)' }
+}
+
 /**
  * Tenants the current user belongs to, mapped to switchable enterprises.
  * Requires an authenticated session (carries the bearer token).
