@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { GuardianDelta } from '@/components/GuardianDelta'
+import { PortalRibbon } from '@/components/PortalRibbon'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import type { DailyBread } from '@/lib/works'
@@ -208,13 +209,8 @@ export default function BridgePage() {
         padding: 'calc(1rem + env(safe-area-inset-top)) 1.25rem calc(1rem + env(safe-area-inset-bottom))',
       }}
     >
-      {/* LCARS top rail */}
-      <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8 }}>
-        <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-amber)' }} />
-        <div style={{ flex: 1, height: 14, background: 'rgba(245,166,35,0.10)' }} />
-        <div style={{ width: 28, height: 14, background: 'var(--lcars-blue-deep)' }} />
-        <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-lavender)' }} />
-      </div>
+      {/* Safe-area-aware top chrome: LCARS bars below the tray + current-portal readout. */}
+      <PortalRibbon />
 
       {/* The delta is now the voice-first Guardian Angel: tap → speak → your
           angel answers aloud → last message shows beneath. Falls back to a
