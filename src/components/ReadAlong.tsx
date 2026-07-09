@@ -126,8 +126,19 @@ export function ReadAlong({
 
   return (
     <div ref={containerRef}>
-      {/* Play control */}
-      <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 0.9rem' }}>
+      {/* Play control — STICKY so it stays reachable (and pausable) while you
+          scroll through a long chapter. Sits just below the top ribbon. */}
+      <div
+        style={{
+          position: 'sticky',
+          top: 'calc(env(safe-area-inset-top) + 2.9rem)',
+          zIndex: 6,
+          display: 'flex',
+          justifyContent: 'center',
+          padding: '0.5rem 0 0.7rem',
+          background: 'linear-gradient(to bottom, var(--lcars-dark-bg, #0a0a14) 55%, transparent)',
+        }}
+      >
         <button
           type="button"
           onClick={() => (playing ? stop() : play(active >= 0 ? active : startSeg))}
@@ -158,7 +169,7 @@ export function ReadAlong({
           <div
             key={i}
             ref={(el) => { segRefs.current[i] = el }}
-            onClick={() => play(i)}
+            onClick={() => (playing && i === active ? stop() : play(i))}
             style={{
               borderRadius: 10,
               padding: '0.15rem 0.7rem',

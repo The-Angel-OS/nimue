@@ -9,15 +9,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { listWorks, type WorkSummary } from '@/lib/works'
 import { getCurrentEnterprise, absUrl } from '@/lib/payload-client'
-
-const railTop = (
-  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
-    <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-lavender)' }} />
-    <div style={{ flex: 1, height: 14, background: 'rgba(204,153,204,0.10)' }} />
-    <div style={{ width: 28, height: 14, background: 'var(--lcars-blue-deep)' }} />
-    <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-amber)' }} />
-  </div>
-)
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 const dotColor: Record<string, string> = {
   red: 'var(--lcars-red)',
@@ -44,8 +36,8 @@ export default function WorksPage() {
   const loading = works === null
 
   return (
-    <main style={{ minHeight: '100dvh', padding: '2.5rem 1rem 2rem' }}>
-      {railTop}
+    <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
+      <PortalRibbon backHref="/" />
 
       <header style={{ marginBottom: '1.25rem' }}>
         <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>

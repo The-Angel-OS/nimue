@@ -19,16 +19,9 @@ import { ReadAloudButton } from '@/components/ReadAloudButton'
 import { ReadAlong } from '@/components/ReadAlong'
 import { getWorkPosition, setWorkPosition } from '@/lib/workProgress'
 import { ZoomImage } from '@/components/Lightbox'
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
-
-const railTop = (
-  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 20, background: 'var(--lcars-dark-bg)' }}>
-    <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-lavender)' }} />
-    <div style={{ flex: 1, height: 14, background: 'rgba(204,153,204,0.10)' }} />
-    <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-amber)' }} />
-  </div>
-)
 
 /** Bottom sequential navigation — previous / next, auto-hidden at the ends. */
 function ReaderNav({
@@ -47,7 +40,9 @@ function ReaderNav({
   if (!prevLabel && !nextLabel) return null
   const btn: React.CSSProperties = {
     flex: 1,
-    maxWidth: '47%',
+    minWidth: 0,
+    maxWidth: '44%',
+    overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     gap: 2,
@@ -149,14 +144,8 @@ function ReaderInner() {
   }
 
   return (
-    <main style={{ minHeight: '100dvh', padding: '2.5rem 0 3rem' }}>
-      {railTop}
-
-      <div style={{ padding: '0 1rem' }}>
-        <Link href="/works" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ LIBRARY
-        </Link>
-      </div>
+    <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 0 3rem' }}>
+      <PortalRibbon backHref="/works" />
 
       {loading ? (
         <p style={{ padding: '1rem', fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)' }}>⟳ RETRIEVING WORK…</p>
@@ -345,7 +334,7 @@ function BookReader({ work, soulId, initialPageOrder = 0, initialPageRef = '' }:
             <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
           )}
           <div style={{ margin: '0 0 0.6rem' }}>
-            {p.title && <h2 style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0 }}>{p.title}</h2>}
+            {p.title && <h2 title={p.title} style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{p.title}</h2>}
           </div>
           {/* Primer read-along: segment highlight + auto-scroll + autoplay-next,
               with resume. Tap any segment to read from there. */}
