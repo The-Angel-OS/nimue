@@ -82,14 +82,25 @@ export interface WorkDetail extends WorkSummary {
 }
 
 export async function listWorks(): Promise<{ works: WorkSummary[]; source: string; error?: string }> {
-  const r = await payloadFetch<{ ok: boolean; works: WorkSummary[] }>(`/api/works-ops/list${tenantParam()}`)
+  // cache-first: the shelf renders instantly from the last visit; new titles
+  // appear on the next open via the background revalidation.
+  const r = await payloadFetch<{ ok: boolean; works: WorkSummary[] }>(`/api/works-ops/list${tenantParam()}`, {
+    cacheMode: 'cache-first',
+  })
   return { works: (r.data as any)?.works ?? [], source: r.source, error: r.error }
 }
 
 export async function getWork(soul: string): Promise<{ work: WorkDetail | null; source: string; error?: string }> {
   const slug = activeTenantSlug(getCurrentEnterprise())
   const tenantQ = slug ? `&tenant=${encodeURIComponent(slug)}` : ''
-  const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}${tenantQ}`)
+  // cache-first + a long timeout: a Work is immutable-ish and can be BIG (the
+  // Holy Bible is ~5MB in one response — the default 6s timeout aborted it on
+  // mobile data, which read as "Work not found"). Download once → open in
+  // milliseconds forever after, fully offline; revalidation rides behind.
+  const r = await payloadFetch<WorkDetail>(`/api/works-ops/get?soul=${encodeURIComponent(soul)}${tenantQ}`, {
+    cacheMode: 'cache-first',
+    timeoutMs: 60_000,
+  })
   return { work: (r.data as any) ?? null, source: r.source, error: r.error }
 }
 

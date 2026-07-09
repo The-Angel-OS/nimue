@@ -13,8 +13,18 @@
  */
 
 import { ENTERPRISE_STORAGE_KEY, getEnterpriseById, type Enterprise } from './enterprise'
+import { idbGet, idbSet } from './idbCache'
 
 export type PayloadSource = 'live' | 'cache' | 'empty'
+
+/**
+ * Cache strategy per call:
+ *  - 'network-first' (default): live fetch, cache as the offline fallback.
+ *  - 'cache-first': return the cached copy INSTANTLY when present and
+ *    revalidate in the background (stale-while-revalidate). For immutable /
+ *    slow-moving payloads — a 5MB Work should download once, not per open.
+ */
+export type CacheMode = 'network-first' | 'cache-first'
 
 export interface PayloadResult<T> {
   data: T | null
@@ -114,10 +124,18 @@ function cacheKey(enterpriseId: string, path: string) {
   return `${CACHE_PREFIX}${enterpriseId}:${path}`
 }
 
-function readCache<T>(enterpriseId: string, path: string): { data: T; cachedAt: number } | null {
+/**
+ * IndexedDB-backed cache (quota-proof — the old localStorage layer silently
+ * dropped anything past ~5MB, so big Works never cached). Reads fall back to
+ * the legacy localStorage entry so pre-upgrade caches keep serving.
+ */
+async function readCache<T>(enterpriseId: string, path: string): Promise<{ data: T; cachedAt: number } | null> {
   if (!isBrowser()) return null
+  const key = cacheKey(enterpriseId, path)
+  const idb = await idbGet<{ data: T; cachedAt: number }>(key)
+  if (idb) return idb
   try {
-    const raw = window.localStorage.getItem(cacheKey(enterpriseId, path))
+    const raw = window.localStorage.getItem(key)
     if (!raw) return null
     return JSON.parse(raw)
   } catch {
@@ -125,29 +143,38 @@ function readCache<T>(enterpriseId: string, path: string): { data: T; cachedAt: 
   }
 }
 
-function writeCache<T>(enterpriseId: string, path: string, data: T) {
+async function writeCache<T>(enterpriseId: string, path: string, data: T): Promise<void> {
   if (!isBrowser()) return
+  const key = cacheKey(enterpriseId, path)
+  const entry = { data, cachedAt: Date.now() }
+  const ok = await idbSet(key, entry)
+  if (ok) {
+    // Entry now lives in IDB — drop any legacy localStorage copy to free quota.
+    try {
+      window.localStorage.removeItem(key)
+    } catch {
+      /* non-critical */
+    }
+    return
+  }
+  // IDB unavailable (disabled webview) — best-effort localStorage as before.
   try {
-    window.localStorage.setItem(
-      cacheKey(enterpriseId, path),
-      JSON.stringify({ data, cachedAt: Date.now() }),
-    )
+    window.localStorage.setItem(key, JSON.stringify(entry))
   } catch {
     // Quota exceeded — silently drop
   }
 }
 
-export async function payloadFetch<T = unknown>(
+async function fetchLive<T>(
+  enterprise: Enterprise,
   path: string,
-  init?: RequestInit & { timeoutMs?: number },
+  init: (RequestInit & { timeoutMs?: number }) | undefined,
+  started: number,
 ): Promise<PayloadResult<T>> {
-  const enterprise = getCurrentEnterprise()
   const url = `${enterprise.baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
   const controller = new AbortController()
   const timeoutMs = init?.timeoutMs ?? DEFAULT_TIMEOUT
   const timer = setTimeout(() => controller.abort(), timeoutMs)
-  const started = Date.now()
-
   try {
     const res = await fetch(url, {
       ...init,
@@ -160,27 +187,14 @@ export async function payloadFetch<T = unknown>(
       },
     })
     clearTimeout(timer)
-    const responseMs = Date.now() - started
-
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} ${res.statusText}`)
     }
-
     const data = (await res.json()) as T
-    writeCache(enterprise.id, path, data)
-    return { data, source: 'live', responseMs }
+    await writeCache(enterprise.id, path, data)
+    return { data, source: 'live', responseMs: Date.now() - started }
   } catch (err) {
     clearTimeout(timer)
-    const cached = readCache<T>(enterprise.id, path)
-    if (cached) {
-      return {
-        data: cached.data,
-        source: 'cache',
-        cachedAt: cached.cachedAt,
-        error: err instanceof Error ? err.message : String(err),
-        responseMs: Date.now() - started,
-      }
-    }
     return {
       data: null,
       source: 'empty',
@@ -188,6 +202,46 @@ export async function payloadFetch<T = unknown>(
       responseMs: Date.now() - started,
     }
   }
+}
+
+export async function payloadFetch<T = unknown>(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number; cacheMode?: CacheMode },
+): Promise<PayloadResult<T>> {
+  const enterprise = getCurrentEnterprise()
+  const started = Date.now()
+
+  // cache-first: serve the stored copy instantly and revalidate behind it.
+  // A 5MB Work opens in milliseconds after its first download instead of
+  // re-crossing the network per open (and it reads fully offline).
+  if (init?.cacheMode === 'cache-first') {
+    const cached = await readCache<T>(enterprise.id, path)
+    if (cached) {
+      void fetchLive<T>(enterprise, path, init, Date.now()).catch(() => {})
+      return {
+        data: cached.data,
+        source: 'cache',
+        cachedAt: cached.cachedAt,
+        responseMs: Date.now() - started,
+      }
+    }
+    return fetchLive<T>(enterprise, path, init, started)
+  }
+
+  const live = await fetchLive<T>(enterprise, path, init, started)
+  if (live.source === 'live') return live
+
+  const cached = await readCache<T>(enterprise.id, path)
+  if (cached) {
+    return {
+      data: cached.data,
+      source: 'cache',
+      cachedAt: cached.cachedAt,
+      error: live.error,
+      responseMs: Date.now() - started,
+    }
+  }
+  return live
 }
 
 // ── Typed accessors ──────────────────────────────────────────────────────────
