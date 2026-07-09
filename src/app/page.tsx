@@ -186,7 +186,7 @@ export default function BridgePage() {
 
         {/* Visible but hidden — quiet escape hatches. */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
-          <Link href="/browse" style={quietLink}>Look around first →</Link>
+          <Link href="/welcome" style={quietLink}>Look around first →</Link>
           <div style={{ display: 'flex', gap: 18, justifyContent: 'center' }}>
             <Link href="/login" style={quietLinkDim}>Other sign-in options</Link>
             <Link href="/enterprises" style={quietLinkDim}>Find an enterprise</Link>
