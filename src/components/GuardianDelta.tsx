@@ -22,7 +22,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { useDictation, useSpeech } from '@/lib/speech'
-import { resolveLeoChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
+import { resolveNimueChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
 import { sendChannelMessage } from '@/lib/channels'
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking'
@@ -33,7 +33,7 @@ interface LastMsg {
 }
 
 const RING: Record<Phase, { color: string; label: string; pulse: boolean }> = {
-  idle: { color: 'var(--lcars-amber)', label: 'Tap to talk to your guardian', pulse: false },
+  idle: { color: 'var(--lcars-amber)', label: 'Tap to talk to Nimue', pulse: false },
   listening: { color: 'var(--lcars-green)', label: 'Listening…', pulse: true },
   thinking: { color: 'var(--lcars-blue)', label: 'Thinking…', pulse: true },
   speaking: { color: 'var(--lcars-amber)', label: 'Speaking…', pulse: true },
@@ -69,7 +69,7 @@ export function GuardianDelta() {
     setVoiceEnabled(readFlag('nimue.deltaGuardianVoice', true))
     setAuto(readFlag('nimue.deltaAuto', false))
     let cancelled = false
-    resolveLeoChannel()
+    resolveNimueChannel()
       .then(async (ch) => {
         if (cancelled || !ch) return
         setChannel(ch)
@@ -234,7 +234,7 @@ export function GuardianDelta() {
             animation: channel ? 'lcars-heartbeat 2s ease-in-out infinite' : undefined,
           }}
         />
-        {channel ? 'GUARDIAN ANGEL · CONNECTED' : 'CONNECTING TO YOUR ANGEL…'}
+        {channel ? 'NIMUE · CONNECTED' : 'WAKING NIMUE…'}
       </div>
 
       {/* State label */}
@@ -258,7 +258,7 @@ export function GuardianDelta() {
             const ch = channelRef.current
             if (ch) {
               router.push(
-                `/chat?space=${encodeURIComponent(ch.spaceId)}&channel=${encodeURIComponent(ch.channelSlug)}&name=${encodeURIComponent('Guardian Angel')}`,
+                `/chat?space=${encodeURIComponent(ch.spaceId)}&channel=${encodeURIComponent(ch.channelSlug)}&name=${encodeURIComponent('Nimue')}`,
               )
             }
           }}
