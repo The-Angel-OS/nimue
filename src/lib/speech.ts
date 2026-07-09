@@ -210,14 +210,22 @@ export function useDictation(onText: (text: string) => void, opts?: { spaceId?: 
     } catch (err) {
       setListen(false)
       const msg = err instanceof Error ? err.message : String(err)
-      // "No match" / user-cancelled outcomes are benign; everything else escalates.
+      // "No match" / "didn't understand" / user-cancelled are NORMAL outcomes of
+      // an always-listening loop (silence, or tapping Delta mid-listen) — not
+      // failures. They were escalating as ⛔ to the errors channel + Gotify on
+      // every quiet moment; keep them local-console only. Real recognizer
+      // faults (service down, permissions) still escalate with a toast.
       const benign = /no match|didn.?t understand|aborted|cancel/i.test(msg)
+      if (benign) {
+        console.debug('[dictation] benign end:', msg)
+        return
+      }
       void logClientError({
         source: 'nimue/dictation',
         message: `Native dictation failed: ${msg}`,
         details: err instanceof Error ? err.stack || msg : msg,
         spaceId,
-        toast: !benign,
+        toast: true,
       })
     }
   }, [setListen, spaceId])
