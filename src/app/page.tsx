@@ -308,6 +308,18 @@ export default function BridgePage() {
           href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
           footer={`DAY ${bread.dayNumber} · ${bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸`}
           lines={bread.verses.map((v) => ({ key: `${v.pageOrder}:${v.v}`, sup: v.v, text: v.t }))}
+          onListened={() => {
+            const soul = bread.soul
+            const chapterIdx = bread.page?.order ?? bread.dayNumber
+            import('@/lib/workProgress').then(({ setWorkPosition }) =>
+              setWorkPosition(soul, { chapterIdx, segIdx: 0, percent: bread.progress.percent / 100 }),
+            )
+          }}
+          onNext={() => {
+            const q = `/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`
+            router.push(q)
+          }}
+          nextLabel="CONTINUE ▸"
         />
       )}
 

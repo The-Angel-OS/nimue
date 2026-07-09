@@ -19,9 +19,85 @@
  * TTS rides ReadAloudButton, which uses the native Android engine on-device
  * (see src/lib/tts.ts) — the browser speechSynthesis is silent in the WebView.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ReadAloudButton } from './ReadAloudButton'
+import { nativeStopTTS } from '@/lib/tts'
+
+async function speakOnce(text: string): Promise<void> {
+  const { Capacitor } = await import('@capacitor/core')
+  if (Capacitor.isNativePlatform()) {
+    const { nativeSpeak } = await import('@/lib/tts')
+    await nativeSpeak({ text })
+    return
+  }
+  return new Promise<void>((resolve) => {
+    const synth = window.speechSynthesis
+    if (!synth) return resolve()
+    const u = new SpeechSynthesisUtterance(text)
+    u.onend = () => resolve()
+    u.onerror = () => resolve()
+    synth.cancel()
+    synth.speak(u)
+  })
+}
+
+/** Listen → Stop (while playing) → Next (after it finishes). */
+function ListenControl({
+  text,
+  onFinished,
+  onNext,
+  nextLabel = 'Next ▸',
+}: {
+  text: string
+  onFinished?: () => void
+  onNext?: () => void
+  nextLabel?: string
+}) {
+  const [phase, setPhase] = useState<'idle' | 'playing' | 'done'>('idle')
+  const genRef = useRef(0)
+
+  async function play() {
+    const gen = ++genRef.current
+    setPhase('playing')
+    await speakOnce(text)
+    if (genRef.current !== gen) return // stopped / superseded
+    setPhase('done')
+    onFinished?.()
+  }
+  function stop() {
+    genRef.current++
+    void nativeStopTTS()
+    if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
+    setPhase('idle')
+  }
+
+  const label = phase === 'playing' ? '⏸ STOP' : phase === 'done' ? (onNext ? nextLabel : '↺ LISTEN') : '▶ LISTEN'
+  const onClick = phase === 'playing' ? stop : phase === 'done' ? (onNext ? () => { onNext(); setPhase('idle') } : play) : play
+  const color = phase === 'playing' ? 'var(--lcars-red)' : 'var(--lcars-amber)'
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        padding: '0 0.6rem',
+        height: 26,
+        borderRadius: 8,
+        border: `1px solid ${color}66`,
+        background: `${color}18`,
+        color,
+        fontSize: '0.56rem',
+        fontWeight: 700,
+        letterSpacing: '0.1em',
+        cursor: 'pointer',
+        WebkitTapHighlightColor: 'transparent',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {label}
+    </button>
+  )
+}
 
 export interface ReaderLine {
   /** Stable react key (e.g. "GEN.1:1"). */
@@ -47,6 +123,11 @@ export interface HomeReaderWidgetProps {
   footer?: string
   /** Max body height in px before it scrolls. Default 168. */
   maxBodyHeight?: number
+  /** Fired when the read-aloud finishes — record progress / advance the counter. */
+  onListened?: () => void
+  /** When set, after listening the control becomes "Next" and calls this. */
+  onNext?: () => void
+  nextLabel?: string
 }
 
 export function HomeReaderWidget({
@@ -54,11 +135,12 @@ export function HomeReaderWidget({
   eyebrow,
   lines,
   readAloudText,
-  readAloudLabel = 'LISTEN',
-  feminine = false,
   href,
   footer,
   maxBodyHeight = 168,
+  onListened,
+  onNext,
+  nextLabel,
 }: HomeReaderWidgetProps) {
   const [minimized, setMinimized] = useState(false)
   const storeKey = `nimue.widget.${id}.min`
@@ -124,7 +206,7 @@ export function HomeReaderWidget({
           {eyebrow}
         </p>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-          <ReadAloudButton text={readAloudText} label={readAloudLabel} feminine={feminine} />
+          <ListenControl text={readAloudText} onFinished={onListened} onNext={onNext} nextLabel={nextLabel} />
           <button
             type="button"
             onClick={toggleMin}
