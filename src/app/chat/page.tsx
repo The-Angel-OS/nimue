@@ -16,17 +16,10 @@ import { MsgImages } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
 import { ChatMarkdown } from '@/components/ChatMarkdown'
+import { PortalRibbon } from '@/components/PortalRibbon'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
-const railTop = (
-  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
-    <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-blue-deep)' }} />
-    <div style={{ flex: 1, height: 14, background: 'rgba(68,136,204,0.10)' }} />
-    <div style={{ width: 28, height: 14, background: 'var(--lcars-green)' }} />
-    <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-amber)' }} />
-  </div>
-)
 
 function ChatSkeleton() {
   // Alternating left/right shimmer bubbles while the thread loads.
@@ -392,8 +385,8 @@ function ChatInner() {
   }
 
   return (
-    <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(2.2rem + env(safe-area-inset-top))' }}>
-      {railTop}
+    <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(3.6rem + env(safe-area-inset-top))' }}>
+      <PortalRibbon />
       <header style={{ padding: '0 1rem 0.5rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0 }}>
           <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>

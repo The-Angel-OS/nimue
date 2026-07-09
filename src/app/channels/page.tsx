@@ -4,15 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { listChannels, type Channel } from '@/lib/channels'
-
-const railTop = (
-  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
-    <div style={{ width: 64, height: 14, borderRadius: '0 0 0 14px', background: 'var(--lcars-blue-deep)' }} />
-    <div style={{ flex: 1, height: 14, background: 'rgba(68,136,204,0.10)' }} />
-    <div style={{ width: 28, height: 14, background: 'var(--lcars-amber)' }} />
-    <div style={{ width: 44, height: 14, borderRadius: '0 0 14px 0', background: 'var(--lcars-green)' }} />
-  </div>
-)
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 function ChannelsInner() {
   const sp = useSearchParams()
@@ -29,8 +21,8 @@ function ChannelsInner() {
   }, [spaceId])
 
   return (
-    <main style={{ minHeight: '100dvh', padding: '2.5rem 1rem 2rem' }}>
-      {railTop}
+    <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
+      <PortalRibbon backHref="/spaces" />
       <header style={{ marginBottom: '1rem' }}>
         <Link href="/spaces" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
           ‹ SPACES
