@@ -9,6 +9,7 @@ import { PortalRibbon } from '@/components/PortalRibbon'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
+import { hasAdvancedPermissions } from '@/lib/portals'
 import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
@@ -57,6 +58,8 @@ export default function BridgePage() {
   const [authErr, setAuthErr] = useState<string | null>(null)
   // First-run intro: shown once automatically (localStorage-gated), reopenable.
   const [showIntro, setShowIntro] = useState(false)
+  // "Find an Enterprise" is a power-user affordance — advanced permissions only.
+  const [advanced, setAdvanced] = useState(false)
   const router = useRouter()
 
   function closeIntro() {
@@ -77,6 +80,11 @@ export default function BridgePage() {
     } catch {
       /* ignore */
     }
+  }, [authed])
+
+  // Resolve advanced permissions once (gates the Find-an-Enterprise affordance).
+  useEffect(() => {
+    hasAdvancedPermissions().then(setAdvanced).catch(() => setAdvanced(false))
   }, [authed])
 
   // Continue with Google — native account chooser flow; lands them at their angel.
@@ -222,7 +230,7 @@ export default function BridgePage() {
           <Link href="/welcome" style={quietLink}>Look around first →</Link>
           <div style={{ display: 'flex', gap: 18, justifyContent: 'center' }}>
             <Link href="/login" style={quietLinkDim}>Other sign-in options</Link>
-            <Link href="/enterprises" style={quietLinkDim}>Find an enterprise</Link>
+            {advanced && <Link href="/enterprises" style={quietLinkDim}>Find an enterprise</Link>}
           </div>
         </div>
       </main>

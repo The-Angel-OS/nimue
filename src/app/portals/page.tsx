@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { listMyPortals, getFavoritePortal, setFavoritePortal, dioceseOf, type MyPortal } from '@/lib/portals'
+import { listMyPortals, getFavoritePortal, setFavoritePortal, dioceseOf, hasAdvancedPermissions, type MyPortal } from '@/lib/portals'
 import { isAuthed } from '@/lib/auth'
 import { setCurrentEnterprise, getCurrentEnterprise } from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
@@ -14,6 +14,8 @@ export default function PortalsPage() {
   const [activeUrl, setActiveUrl] = useState('')
   const [favUrl, setFavUrl] = useState<string>('')
   const [authed, setAuthed] = useState(true)
+  // "Find an Enterprise" is a power-user affordance — shown only with advanced perms.
+  const [advanced, setAdvanced] = useState(false)
 
   useEffect(() => {
     setActiveUrl(getCurrentEnterprise().baseUrl)
@@ -24,6 +26,7 @@ export default function PortalsPage() {
       return
     }
     listMyPortals().then(setPortals).catch(() => setPortals([]))
+    hasAdvancedPermissions().then(setAdvanced).catch(() => setAdvanced(false))
   }, [])
 
   function switchTo(p: MyPortal) {
@@ -75,9 +78,11 @@ export default function PortalsPage() {
       ) : portals.length === 0 ? (
         <div style={{ border: '1px solid rgba(34,204,136,0.15)', borderRadius: 12, padding: '1.25rem', fontSize: '0.78rem', color: 'var(--lcars-text-muted)' }}>
           No portal memberships on this node.
-          <div style={{ marginTop: 12 }}>
-            <Link href="/enterprises" style={{ color: 'var(--lcars-lavender)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}>› FIND AN ENTERPRISE TO JOIN</Link>
-          </div>
+          {advanced && (
+            <div style={{ marginTop: 12 }}>
+              <Link href="/enterprises" style={{ color: 'var(--lcars-lavender)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}>› FIND AN ENTERPRISE TO JOIN</Link>
+            </div>
+          )}
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>

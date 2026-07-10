@@ -58,6 +58,17 @@ export function dioceseOf(baseUrl: string): { label: string; color: string } {
  */
 const SUPER_ROLES = ['super_admin', 'admin', 'archangel']
 
+/**
+ * "Advanced permissions" — an elevated user (super_admin / admin / archangel).
+ * Gates power-user affordances (e.g. Find an Enterprise to join) so the 99% see a
+ * clean surface and only advanced operators get the federation-join controls.
+ */
+export async function hasAdvancedPermissions(): Promise<boolean> {
+  const me = await getMe()
+  const roles = Array.isArray(me?.roles) ? ((me as { roles?: unknown }).roles as string[]) : []
+  return roles.some((r) => SUPER_ROLES.includes(r))
+}
+
 export async function listMyPortals(): Promise<MyPortal[]> {
   const me = await getMe()
   if (!me) return []
