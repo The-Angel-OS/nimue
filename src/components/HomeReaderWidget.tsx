@@ -121,6 +121,10 @@ export interface HomeReaderWidgetProps {
   href?: string
   /** Small footer line, e.g. progress + "READ THE CHAPTER ▸". */
   footer?: string
+  /** Optional header chip (e.g. a streak flame "🔥 7"). Shown even when minimized. */
+  badge?: string
+  /** Accessible label for the badge, e.g. "7-day streak". */
+  badgeTitle?: string
   /** Max body height in px before it scrolls. Default 168. */
   maxBodyHeight?: number
   /** Fired when the read-aloud finishes — record progress / advance the counter. */
@@ -137,6 +141,8 @@ export function HomeReaderWidget({
   readAloudText,
   href,
   footer,
+  badge,
+  badgeTitle,
   maxBodyHeight = 168,
   onListened,
   onNext,
@@ -206,6 +212,28 @@ export function HomeReaderWidget({
           {eyebrow}
         </p>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          {badge && (
+            <span
+              title={badgeTitle || badge}
+              aria-label={badgeTitle || badge}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                height: 26,
+                padding: '0 0.5rem',
+                borderRadius: 8,
+                border: '1px solid rgba(255,156,0,0.5)',
+                background: 'rgba(255,156,0,0.14)',
+                color: 'var(--lcars-orange, #ff9c00)',
+                fontSize: '0.62rem',
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {badge}
+            </span>
+          )}
           <ListenControl text={readAloudText} onFinished={onListened} onNext={onNext} nextLabel={nextLabel} />
           <button
             type="button"

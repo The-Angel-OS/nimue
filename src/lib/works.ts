@@ -139,3 +139,34 @@ export async function getDailyBread(soul = 'holy-bible'): Promise<{ bread: Daily
   const bread = (r.data as any) ?? null
   return { bread: bread?.ok ? bread : null, source: r.source, error: r.error }
 }
+
+// ── Daily Bread streak — GET/POST /api/works-ops/daily/progress ─────────────
+// The tracked-streak piece: how far someone's read + their consecutive-day streak.
+// Non-forcing — reading is a gift; this just remembers so the home can show it.
+
+export interface DailyBreadProgress {
+  furthestDay: number
+  lastReadDate: string | null
+  streak: number
+  longestStreak: number
+  versesPerDay: number
+  totalDaysRead: number
+}
+
+const PROGRESS_PATH = '/api/works-ops/daily/progress'
+
+/** The signed-in user's streak/progress. cache-first so it paints instantly. */
+export async function getDailyBreadProgress(): Promise<DailyBreadProgress | null> {
+  const r = await payloadFetch<{ ok: boolean; progress: DailyBreadProgress }>(PROGRESS_PATH, { cacheMode: 'cache-first' })
+  return (r.data as any)?.progress ?? null
+}
+
+/** Mark today's Daily Bread read (idempotent per calendar day) → advances streak. */
+export async function recordDailyBreadRead(dayNumber: number): Promise<DailyBreadProgress | null> {
+  const r = await payloadFetch<{ ok: boolean; progress: DailyBreadProgress }>(PROGRESS_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dayNumber }),
+  })
+  return (r.data as any)?.progress ?? null
+}

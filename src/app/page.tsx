@@ -10,7 +10,7 @@ import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
 import { hasAdvancedPermissions } from '@/lib/portals'
-import type { DailyBread } from '@/lib/works'
+import type { DailyBread, DailyBreadProgress } from '@/lib/works'
 
 function stardate(): string {
   const now = new Date()
@@ -52,6 +52,7 @@ export default function BridgePage() {
   const [version, setVersion] = useState<string>('')
   const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
   const [bread, setBread] = useState<DailyBread | null>(null)
+  const [breadProgress, setBreadProgress] = useState<DailyBreadProgress | null>(null)
   // null = still resolving the saved token; false = signed out; true = signed in.
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
@@ -140,10 +141,15 @@ export default function BridgePage() {
         setConn({ name: e.name, host })
       })
       .catch(() => setConn(null))
-    // Daily Bread — today's three verses (offline-cached via payloadFetch).
+    // Daily Bread — today's three verses (offline-cached via payloadFetch) + the
+    // reading streak (cache-first, so the flame paints instantly).
     import('@/lib/works')
-      .then(({ getDailyBread }) => getDailyBread())
-      .then((r) => setBread(r.bread))
+      .then(async ({ getDailyBread, getDailyBreadProgress }) => {
+        const r = await getDailyBread()
+        setBread(r.bread)
+        const p = await getDailyBreadProgress().catch(() => null)
+        if (p) setBreadProgress(p)
+      })
       .catch(() => setBread(null))
   }, [])
 
@@ -345,6 +351,12 @@ export default function BridgePage() {
           id="daily-bread"
           eyebrow={`✦ DAILY BREAD · ${bread.ref.toUpperCase()}`}
           feminine
+          badge={breadProgress && breadProgress.streak > 0 ? `🔥 ${breadProgress.streak}` : undefined}
+          badgeTitle={
+            breadProgress
+              ? `${breadProgress.streak}-day reading streak · longest ${breadProgress.longestStreak} · ${breadProgress.totalDaysRead} days read`
+              : undefined
+          }
           readAloudText={bread.verses.map((v) => v.t).join(' ')}
           href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
           footer={`DAY ${bread.dayNumber} · ${bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸`}
@@ -355,6 +367,11 @@ export default function BridgePage() {
             import('@/lib/workProgress').then(({ setWorkPosition }) =>
               setWorkPosition(soul, { chapterIdx, segIdx: 0, percent: bread.progress.percent / 100 }),
             )
+            // Listening through today's bread counts as read → advance the streak.
+            import('@/lib/works')
+              .then(({ recordDailyBreadRead }) => recordDailyBreadRead(bread.dayNumber))
+              .then((p) => p && setBreadProgress(p))
+              .catch(() => {})
           }}
           onNext={() => {
             const q = `/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`
