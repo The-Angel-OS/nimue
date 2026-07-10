@@ -34,6 +34,63 @@ export default function PortalsPage() {
     router.push('/spaces')
   }
 
+  function renderCard(p: MyPortal) {
+    const active = p.baseUrl === activeUrl
+    const isFav = p.baseUrl === favUrl
+    const accent = p.primaryColor || (p.isGuardianAngel ? 'var(--lcars-amber)' : 'var(--lcars-green)')
+    const diocese = dioceseOf(p.baseUrl)
+    return (
+      <div
+        key={p.baseUrl}
+        style={{
+          display: 'flex',
+          alignItems: 'stretch',
+          borderRadius: 12,
+          background: active ? 'rgba(34,204,136,0.08)' : 'rgba(17,17,34,0.55)',
+          border: `1px solid ${isFav ? 'var(--lcars-amber)' : active ? 'var(--lcars-green)' : 'rgba(34,204,136,0.12)'}`,
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ width: 8, background: accent }} />
+        <button
+          type="button"
+          onClick={() => switchTo(p)}
+          style={{ flex: 1, minWidth: 0, textAlign: 'left', padding: '0.8rem 0.5rem 0.8rem 0.75rem', background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {p.isGuardianAngel && <span title="Your guardian angel" style={{ fontSize: '0.85rem' }}>👼</span>}
+            <span style={{ fontSize: '0.92rem', fontWeight: 600, color: '#e8ecff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+          </div>
+          <div style={{ marginTop: 2, fontSize: '0.62rem', color: 'var(--lcars-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {p.baseUrl.replace('https://', '')}
+          </div>
+          <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: diocese.color, border: `1px solid ${diocese.color}55`, borderRadius: 4, padding: '1px 5px' }}>
+              {diocese.label}
+            </span>
+            {p.role && (
+              <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--lcars-amber)' }}>
+                {p.role}{p.status && p.status !== 'active' ? ` · ${p.status}` : ''}
+              </span>
+            )}
+            {isFav && <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: 'var(--lcars-amber)' }}>HOME</span>}
+            {active && !isFav && <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: 'var(--lcars-green)' }}>ACTIVE</span>}
+          </div>
+        </button>
+        {/* Home/favorite star toggle */}
+        <button
+          type="button"
+          onClick={(e) => toggleFavorite(e, p)}
+          aria-label={isFav ? 'Unset as home portal' : 'Set as home portal'}
+          title={isFav ? 'Home portal' : 'Set as home'}
+          style={{ padding: '0 0.9rem', background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: isFav ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.35)' }}
+        >
+          {isFav ? '★' : '☆'}
+        </button>
+      </div>
+    )
+  }
+
   function toggleFavorite(e: React.MouseEvent, p: MyPortal) {
     e.stopPropagation()
     const next = favUrl === p.baseUrl ? '' : p.baseUrl
@@ -52,6 +109,44 @@ export default function PortalsPage() {
     }
     return [...portals].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
   }, [portals, favUrl, activeUrl])
+
+  // Filter: 'all' | 'fav' (home) | an Enterprise/diocese label. Chips let you
+  // narrow a growing list to one Enterprise or just your home portal.
+  const [filter, setFilter] = useState<string>('all')
+
+  // Distinct Enterprises (dioceses) present, ordered by where the home/active
+  // portal lives, then alphabetically — so the Enterprise you're in leads.
+  const dioceses = React.useMemo(() => {
+    if (!sorted) return [] as { label: string; color: string }[]
+    const seen = new Map<string, string>()
+    for (const p of sorted) {
+      const d = dioceseOf(p.baseUrl)
+      if (!seen.has(d.label)) seen.set(d.label, d.color)
+    }
+    return [...seen.entries()].map(([label, color]) => ({ label, color }))
+  }, [sorted])
+
+  // Apply the active filter, then group the result by Enterprise for section
+  // headers ("unified portals by Enterprise").
+  const groups = React.useMemo(() => {
+    if (!sorted) return [] as { label: string; color: string; portals: MyPortal[] }[]
+    const visible = sorted.filter((p) => {
+      if (filter === 'all') return true
+      if (filter === 'fav') return p.baseUrl === favUrl
+      return dioceseOf(p.baseUrl).label === filter
+    })
+    const byLabel = new Map<string, { label: string; color: string; portals: MyPortal[] }>()
+    for (const p of visible) {
+      const d = dioceseOf(p.baseUrl)
+      let g = byLabel.get(d.label)
+      if (!g) {
+        g = { label: d.label, color: d.color, portals: [] }
+        byLabel.set(d.label, g)
+      }
+      g.portals.push(p)
+    }
+    return [...byLabel.values()]
+  }, [sorted, filter, favUrl])
 
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
@@ -85,65 +180,61 @@ export default function PortalsPage() {
           )}
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: 8 }}>
-          {sorted!.map((p) => {
-            const active = p.baseUrl === activeUrl
-            const isFav = p.baseUrl === favUrl
-            const accent = p.primaryColor || (p.isGuardianAngel ? 'var(--lcars-amber)' : 'var(--lcars-green)')
-            const diocese = dioceseOf(p.baseUrl)
-            return (
-              <div
-                key={p.baseUrl}
-                style={{
-                  display: 'flex',
-                  alignItems: 'stretch',
-                  borderRadius: 12,
-                  background: active ? 'rgba(34,204,136,0.08)' : 'rgba(17,17,34,0.55)',
-                  border: `1px solid ${isFav ? 'var(--lcars-amber)' : active ? 'var(--lcars-green)' : 'rgba(34,204,136,0.12)'}`,
-                  overflow: 'hidden',
-                }}
-              >
-                <div style={{ width: 8, background: accent }} />
-                <button
-                  type="button"
-                  onClick={() => switchTo(p)}
-                  style={{ flex: 1, minWidth: 0, textAlign: 'left', padding: '0.8rem 0.5rem 0.8rem 0.75rem', background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {p.isGuardianAngel && <span title="Your guardian angel" style={{ fontSize: '0.85rem' }}>👼</span>}
-                    <span style={{ fontSize: '0.92rem', fontWeight: 600, color: '#e8ecff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-                  </div>
-                  <div style={{ marginTop: 2, fontSize: '0.62rem', color: 'var(--lcars-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {p.baseUrl.replace('https://', '')}
-                  </div>
-                  <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: diocese.color, border: `1px solid ${diocese.color}55`, borderRadius: 4, padding: '1px 5px' }}>
-                      {diocese.label}
-                    </span>
-                    {p.role && (
-                      <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--lcars-amber)' }}>
-                        {p.role}{p.status && p.status !== 'active' ? ` · ${p.status}` : ''}
-                      </span>
-                    )}
-                    {isFav && <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: 'var(--lcars-amber)' }}>HOME</span>}
-                    {active && !isFav && <span style={{ fontSize: '0.5rem', letterSpacing: '0.1em', fontWeight: 700, color: 'var(--lcars-green)' }}>ACTIVE</span>}
-                  </div>
-                </button>
-                {/* Home/favorite star toggle */}
-                <button
-                  type="button"
-                  onClick={(e) => toggleFavorite(e, p)}
-                  aria-label={isFav ? 'Unset as home portal' : 'Set as home portal'}
-                  title={isFav ? 'Home portal' : 'Set as home'}
-                  style={{ padding: '0 0.9rem', background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: isFav ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.35)' }}
-                >
-                  {isFav ? '★' : '☆'}
-                </button>
-              </div>
-            )
-          })}
-        </div>
+        <>
+          {/* Filter chips — narrow to one Enterprise or just your home portal.
+              Shown only when there's something to narrow (>1 Enterprise or a home set). */}
+          {(dioceses.length > 1 || favUrl) && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+              <FilterChip label="ALL" active={filter === 'all'} color="var(--lcars-green)" onClick={() => setFilter('all')} />
+              {favUrl && <FilterChip label="★ HOME" active={filter === 'fav'} color="var(--lcars-amber)" onClick={() => setFilter('fav')} />}
+              {dioceses.length > 1 &&
+                dioceses.map((d) => (
+                  <FilterChip key={d.label} label={d.label} active={filter === d.label} color={d.color} onClick={() => setFilter(d.label)} />
+                ))}
+            </div>
+          )}
+
+          {groups.length === 0 ? (
+            <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>No portals match this filter.</p>
+          ) : (
+            groups.map((g) => (
+              <section key={g.label} style={{ marginBottom: 16 }}>
+                {/* Enterprise section header — "unified portals by Enterprise" */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 2px 8px' }}>
+                  <span style={{ fontSize: '0.6rem', letterSpacing: '0.18em', fontWeight: 700, color: g.color }}>{g.label}</span>
+                  <span style={{ flex: 1, height: 1, background: `linear-gradient(90deg, ${g.color}44, transparent)` }} />
+                  <span style={{ fontSize: '0.55rem', letterSpacing: '0.1em', color: 'var(--lcars-text-muted)' }}>{g.portals.length}</span>
+                </div>
+                <div style={{ display: 'grid', gap: 8 }}>{g.portals.map(renderCard)}</div>
+              </section>
+            ))
+          )}
+        </>
       )}
     </main>
+  )
+}
+
+/** A pill that filters the portal list by Enterprise or favorites. */
+function FilterChip({ label, active, color, onClick }: { label: string; active: boolean; color: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        padding: '0.3rem 0.7rem',
+        borderRadius: 999,
+        fontSize: '0.6rem',
+        letterSpacing: '0.12em',
+        fontWeight: 700,
+        cursor: 'pointer',
+        color: active ? '#08111f' : color,
+        background: active ? color : 'transparent',
+        border: `1px solid ${active ? color : `${color}55`}`,
+        WebkitTapHighlightColor: 'transparent',
+      }}
+    >
+      {label}
+    </button>
   )
 }
