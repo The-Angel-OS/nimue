@@ -8,6 +8,7 @@ import { GuardianDelta } from '@/components/GuardianDelta'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
+import { IntroSequence } from '@/components/IntroSequence'
 import type { DailyBread } from '@/lib/works'
 
 function stardate(): string {
@@ -54,7 +55,29 @@ export default function BridgePage() {
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
   const [authErr, setAuthErr] = useState<string | null>(null)
+  // First-run intro: shown once automatically (localStorage-gated), reopenable.
+  const [showIntro, setShowIntro] = useState(false)
   const router = useRouter()
+
+  function closeIntro() {
+    try {
+      window.localStorage.setItem('nimue.intro.seen', '1')
+    } catch {
+      /* ignore */
+    }
+    setShowIntro(false)
+  }
+
+  // Fresh guest, never introduced → auto-open the intro once. Returning users
+  // keep the calm one-action home; they can reopen it from the quiet link.
+  useEffect(() => {
+    if (authed !== false) return
+    try {
+      if (window.localStorage.getItem('nimue.intro.seen') !== '1') setShowIntro(true)
+    } catch {
+      /* ignore */
+    }
+  }, [authed])
 
   // Continue with Google — native account chooser flow; lands them at their angel.
   async function continueWithGoogle() {
@@ -132,6 +155,9 @@ export default function BridgePage() {
   // enterprise switcher stay reachable ("visible but hidden") behind quiet links,
   // so a first-time user sees only: their angel is waiting → Continue with Google.
   if (authed === false) {
+    if (showIntro) {
+      return <IntroSequence onClose={closeIntro} onContinue={continueWithGoogle} authBusy={authBusy} />
+    }
     return (
       <main
         style={{
@@ -186,6 +212,13 @@ export default function BridgePage() {
 
         {/* Visible but hidden — quiet escape hatches. */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={() => setShowIntro(true)}
+            style={{ ...quietLink, background: 'transparent', border: 'none', cursor: 'pointer', WebkitTapHighlightColor: 'transparent' }}
+          >
+            What can it do? →
+          </button>
           <Link href="/welcome" style={quietLink}>Look around first →</Link>
           <div style={{ display: 'flex', gap: 18, justifyContent: 'center' }}>
             <Link href="/login" style={quietLinkDim}>Other sign-in options</Link>
