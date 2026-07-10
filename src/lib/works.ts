@@ -135,7 +135,7 @@ export interface DailyBread {
 }
 
 export async function getDailyBread(soul = 'holy-bible'): Promise<{ bread: DailyBread | null; source: string; error?: string }> {
-  const r = await payloadFetch<DailyBread>(`/api/works-ops/daily?soul=${encodeURIComponent(soul)}`)
+  const r = await payloadFetch<DailyBread>(`/api/works-ops/daily?soul=${encodeURIComponent(soul)}`, { cacheMode: 'cache-first' })
   const bread = (r.data as any) ?? null
   return { bread: bread?.ok ? bread : null, source: r.source, error: r.error }
 }

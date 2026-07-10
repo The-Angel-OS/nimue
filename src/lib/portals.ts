@@ -84,7 +84,7 @@ export async function listMyPortals(): Promise<MyPortal[]> {
   if (isSuper) {
     // Mirror the dashboard: super_admins roam ALL tenants on this node, with or
     // without an explicit membership row.
-    const r = await payloadFetch<{ docs: any[] }>('/api/tenants?limit=200&depth=0')
+    const r = await payloadFetch<{ docs: any[] }>('/api/tenants?limit=200&depth=0', { cacheMode: 'cache-first' })
     for (const t of (r.data as any)?.docs ?? []) {
       const ent = mapTenantToEnterprise(t, node)
       if (ent) add({ ...ent, role: 'super_admin' })
@@ -93,6 +93,7 @@ export async function listMyPortals(): Promise<MyPortal[]> {
     const r = await payloadFetch<{ docs: any[] }>(
       `/api/tenant-memberships?where[user][equals]=${encodeURIComponent(String(me.id))}` +
         `&where[status][in]=active,pending&depth=2&limit=100`,
+      { cacheMode: 'cache-first' },
     )
     for (const m of (r.data as any)?.docs ?? []) {
       const tenant = m?.tenant

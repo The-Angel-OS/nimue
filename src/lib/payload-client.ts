@@ -259,7 +259,8 @@ export const listSpaces = () => {
   // specific enterprise sees only its spaces (not every tenant's).
   const { tenantId } = getCurrentEnterprise()
   const scope = tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : ''
-  return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`)
+  // cache-first: paint last-known spaces instantly on revisit, revalidate behind.
+  return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`, { cacheMode: 'cache-first' })
 }
 
 export const listPosts = () =>

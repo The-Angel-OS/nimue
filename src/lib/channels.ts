@@ -36,6 +36,7 @@ export interface ChannelHistory {
 export async function listChannels(spaceId: string): Promise<Channel[]> {
   const r = await payloadFetch<{ docs: any[] }>(
     `/api/channels?where[space][equals]=${encodeURIComponent(spaceId)}&where[type][not_equals]=dm&sort=name&limit=50`,
+    { cacheMode: 'cache-first' },
   )
   const docs = (r.data as any)?.docs ?? []
   return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
@@ -52,13 +53,21 @@ export async function loadChannelHistory(
     `&where[channel][equals]=${encodeURIComponent(channelSlug)}` +
     `&sort=-createdAt&limit=${limit}&depth=2` +
     (before ? `&where[createdAt][less_than]=${encodeURIComponent(before)}` : '')
-  const res = await apiFetch(q)
-  const raw = await res.text()
   let data: any = {}
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    /* non-JSON */
+  if (before) {
+    // Paging into history — one-shot, no cache (old pages don't change).
+    const res = await apiFetch(q)
+    const raw = await res.text()
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      /* non-JSON */
+    }
+  } else {
+    // Initial page → cache-first: reopening a channel paints the last thread
+    // instantly from cache; the poll loop then folds in anything newer.
+    const r = await payloadFetch<any>(q, { cacheMode: 'cache-first' })
+    data = r.data ?? {}
   }
   const docs: any[] = data?.docs ?? []
   const messages: ChannelMsg[] = docs
