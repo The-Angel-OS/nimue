@@ -45,14 +45,18 @@ export const ENTERPRISES: Enterprise[] = [
     tagline: 'Angel OS platform node',
     tenantSlug: 'platform',
   },
-  {
-    id: 'federation',
-    name: 'KenDev Federation',
-    baseUrl: 'https://federation.kendev.co',
-    cookieDomain: '.kendev.co',
-    tagline: 'Federation node',
-    tenantSlug: 'kendev',
-  },
+  // Consolidation (260711): running single-node on spacesangels.com. The KenDev
+  // federation peer is kept as a demo/backup/testbed, not a production hop — so
+  // it's out of the default seed. Re-add to re-enable multi-node discovery; the
+  // federation code stays intact behind this list.
+  // {
+  //   id: 'federation',
+  //   name: 'KenDev Federation',
+  //   baseUrl: 'https://federation.kendev.co',
+  //   cookieDomain: '.kendev.co',
+  //   tagline: 'Federation node',
+  //   tenantSlug: 'kendev',
+  // },
   {
     id: 'local',
     name: 'Local Dev',
