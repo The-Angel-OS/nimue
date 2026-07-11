@@ -485,10 +485,19 @@ function ChatInner() {
             voiceReplyPendingRef.current = false
             toggleSpeak(reply.text)
           }
-          // Navigation directive (e.g. "take me to Psalm 32" → open_passage) — route
-          // to the reader once the reply has landed.
-          if (reply.navigateTo?.path) {
-            router.push(leoNavToRoute(reply.navigateTo.path))
+          // Navigation directive (e.g. "take me to Psalm 32" → open_passage). DON'T
+          // auto-redirect — that interrupts read-aloud and is presumptuous. Attach it
+          // to the message as a tap-to-open chip instead (also how Nimue hands off to
+          // the user portal for admin functions it doesn't implement).
+          if (reply.navigateTo?.path && localId) {
+            const nav = reply.navigateTo
+            const cur2 = msgsRef.current.map((m) =>
+              m.id === (reply.messageId != null ? String(reply.messageId) : localId)
+                ? { ...m, navAction: { path: nav.path, label: nav.label } }
+                : m,
+            )
+            msgsRef.current = cur2
+            setMsgs(cur2)
           }
         })
         .catch(() => {
@@ -568,6 +577,29 @@ function ChatInner() {
                     <span aria-hidden style={{ color: 'var(--lcars-text-muted)', animation: 'lcars-glow-pulse 1.4s ease-in-out infinite' }}>…</span>
                   )}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
+                  {/* Tap-to-navigate chip — never auto-redirects (respects read-aloud). */}
+                  {m.navAction && (
+                    <button
+                      type="button"
+                      onClick={() => router.push(leoNavToRoute(m.navAction!.path))}
+                      style={{
+                        marginTop: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '0.4rem 0.7rem',
+                        borderRadius: 10,
+                        border: '1px solid rgba(245,166,35,0.4)',
+                        background: 'rgba(245,166,35,0.1)',
+                        color: 'var(--lcars-amber)',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      📖 {m.navAction.label || 'Open in reader'} →
+                    </button>
+                  )}
                 </div>
                 <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>
                   {m.text && <MessageActions text={m.text} />}

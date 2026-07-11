@@ -27,6 +27,9 @@ export interface ChannelMsg {
   /** Live tool-call status while LEO is streaming (e.g. "running check_solvency").
    *  Ephemeral — cleared when the reply finishes. */
   activeTool?: string
+  /** Tap-to-navigate affordance from a LEO nav directive (e.g. open_passage → the
+   *  reader). Surfaced as a chip so it never interrupts read-aloud; navigates on tap. */
+  navAction?: { path: string; label?: string }
 }
 
 export interface ChannelHistory {
