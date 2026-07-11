@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { listChannels, createChannel, createSpaceInvite, type Channel } from '@/lib/channels'
+import { apiFetch } from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
 /** Share a link via the native sheet if available, else copy to clipboard. */
@@ -60,6 +61,22 @@ function ChannelsInner() {
   const [inviteEmail, setInviteEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  // Invite autocomplete: "my people" (DM partners + contacts across my tenants),
+  // fetched once when the invite panel opens, filtered locally as you type. Surfaces
+  // an email you've already entered — like a brother who has no portal yet.
+  const [people, setPeople] = useState<Array<{ name: string; email: string }>>([])
+  const [peopleLoaded, setPeopleLoaded] = useState(false)
+  const [sugPicked, setSugPicked] = useState(false)
+
+  // Load my people the first time the invite panel opens.
+  useEffect(() => {
+    if (panel !== 'invite' || peopleLoaded) return
+    apiFetch('/api/address-book-ops/all')
+      .then((r) => (r.ok ? r.json() : { people: [] }))
+      .then((d) => setPeople(Array.isArray(d?.people) ? d.people : []))
+      .catch(() => {})
+      .finally(() => setPeopleLoaded(true))
+  }, [panel, peopleLoaded])
 
   useEffect(() => {
     if (!spaceId) {
@@ -156,7 +173,7 @@ function ChannelsInner() {
               type="email"
               inputMode="email"
               value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
+              onChange={(e) => { setInviteEmail(e.target.value); setSugPicked(false) }}
               onKeyDown={(e) => e.key === 'Enter' && submitInvite()}
               autoFocus
             />
@@ -164,6 +181,33 @@ function ChannelsInner() {
               {busy ? '…' : 'SEND'}
             </button>
           </div>
+
+          {/* Autocomplete from my people — surfaces an email I've already entered. */}
+          {(() => {
+            const q = inviteEmail.trim().toLowerCase()
+            const sug = !sugPicked && q.length >= 1
+              ? people
+                  .filter((p) => p.email && (p.email.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q)) && p.email.toLowerCase() !== q)
+                  .slice(0, 6)
+              : []
+            if (sug.length === 0) return null
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(245,166,35,0.25)', borderRadius: 10, overflow: 'hidden' }}>
+                {sug.map((p) => (
+                  <button
+                    key={p.email}
+                    type="button"
+                    onClick={() => { setInviteEmail(p.email); setSugPicked(true) }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start', padding: '0.5rem 0.7rem', background: 'transparent', border: 'none', borderBottom: '1px solid rgba(180,200,230,0.08)', cursor: 'pointer', textAlign: 'left' }}
+                  >
+                    <span style={{ fontSize: '0.78rem', color: '#e8ecff' }}>{p.name}</span>
+                    <span style={{ fontSize: '0.66rem', color: 'var(--lcars-blue)' }}>{p.email}</span>
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
+
           <p style={{ fontSize: '0.6rem', color: 'var(--lcars-text-muted)', letterSpacing: '0.04em' }}>
             They get a link to join {spaceName}. You can share it however you like.
           </p>
