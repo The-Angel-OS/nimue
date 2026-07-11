@@ -10,6 +10,31 @@
 
 import { apiFetch, getCurrentEnterprise, absUrl } from './payload-client'
 
+/**
+ * Translate a LEO nav directive path (Core routes) into a Nimue route. The Bible
+ * reader deep link `/learn/holy-bible/510-psalms-32?ref=PSA.32&verse=5` becomes
+ * `/works/read?soul=holy-bible&ref=PSA.32&verse=5` (ref is the stable chapter key
+ * the reader already honors; verse is carried for a future fine-scroll). Non-reader
+ * paths pass through unchanged.
+ */
+export function leoNavToRoute(path: string): string {
+  try {
+    const u = new URL(path, 'https://n')
+    const m = u.pathname.match(/^\/learn\/([^/]+)/)
+    if (m) {
+      const sp = new URLSearchParams({ soul: m[1] })
+      const ref = u.searchParams.get('ref')
+      if (ref) sp.set('ref', ref)
+      const verse = u.searchParams.get('verse')
+      if (verse) sp.set('verse', verse)
+      return `/works/read?${sp.toString()}`
+    }
+  } catch {
+    /* not a parseable URL — pass through */
+  }
+  return path
+}
+
 export interface LeoChannel {
   spaceId: string
   channelSlug: string
@@ -62,6 +87,9 @@ export interface LeoReply {
   /** The persisted message id (from the `done` event) — lets the streaming client
    *  rename its ephemeral bubble to the server id so the poll reconciles by id. */
   messageId?: string | number
+  /** Navigation directive from the `done` event (e.g. open_passage → the reader).
+   *  The chat page routes to `path` when present. */
+  navigateTo?: { path: string; label?: string }
 }
 
 // Pull markdown / bare image URLs out of LEO's text so they render inline too.
@@ -250,6 +278,8 @@ export interface LeoStreamEvent {
   /** start: the server message id — so the client can dedupe the streaming bubble
    *  against the polled/persisted copy (same id) instead of double-rendering. */
   messageId?: string | number
+  /** done: a navigation directive (e.g. open_passage → the Work reader). */
+  navigateTo?: { path: string; label?: string }
 }
 
 /**
@@ -291,6 +321,7 @@ export async function askLeoStream(
   let doneText = ''
   let messageId: string | number | undefined
   let conversationId: string | undefined
+  let navigateTo: { path: string; label?: string } | undefined
   const images: LeoImage[] = []
 
   const handleLine = (rawLine: string) => {
@@ -325,6 +356,11 @@ export async function askLeoStream(
     if (event === 'done') {
       if (typeof data.text === 'string') doneText = data.text
       if (typeof data.messageId === 'string' || typeof data.messageId === 'number') messageId = data.messageId
+      const nav = data.navigateTo as { path?: unknown; label?: unknown } | undefined
+      if (nav && typeof nav.path === 'string') {
+        navigateTo = { path: nav.path, label: typeof nav.label === 'string' ? nav.label : undefined }
+        onEvent({ type: 'done', navigateTo })
+      }
     }
   }
 
@@ -350,5 +386,6 @@ export async function askLeoStream(
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
     messageId,
+    navigateTo,
   }
 }

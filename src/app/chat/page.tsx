@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, type ChannelMsg, type Channel } from '@/lib/channels'
-import { askLeoStream, type LeoImage } from '@/lib/leo'
+import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
@@ -484,6 +484,11 @@ function ChatInner() {
           if (voiceReplyPendingRef.current && reply.text?.trim()) {
             voiceReplyPendingRef.current = false
             toggleSpeak(reply.text)
+          }
+          // Navigation directive (e.g. "take me to Psalm 32" → open_passage) — route
+          // to the reader once the reply has landed.
+          if (reply.navigateTo?.path) {
+            router.push(leoNavToRoute(reply.navigateTo.path))
           }
         })
         .catch(() => {
