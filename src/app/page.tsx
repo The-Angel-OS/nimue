@@ -422,6 +422,9 @@ export default function BridgePage() {
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
           TALK TO LEO
         </Link>
+        {/* Single-node consolidation (260711): the enterprise finder is a power-user
+            affordance — hidden until federation is live / more enterprises exist. */}
+        {advanced && (
         <Link
           href="/enterprises"
           style={{
@@ -441,6 +444,7 @@ export default function BridgePage() {
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
           FIND ENTERPRISE
         </Link>
+        )}
         <Link
           href="/portals"
           style={{
