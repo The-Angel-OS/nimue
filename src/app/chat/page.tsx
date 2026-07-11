@@ -187,6 +187,13 @@ function ChatInner() {
       if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
     })
 
+  // Chronological order by createdAt (ISO strings compare lexically). Fixes the
+  // out-of-sequence bug: rapid turns + SSE streaming used to APPEND polled messages
+  // in arrival order, so a message persisted a beat late landed at the bottom. Sort
+  // by time and order is correct no matter when a copy arrives. Stable for equal ts.
+  const byCreatedAt = (a: ChannelMsg, b: ChannelMsg) =>
+    a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
+
   // Add new messages AND update existing ones in place — LEO streams its reply
   // into a single message whose content changes over time (same id).
   function merge(incoming: ChannelMsg[], prepend = false) {
@@ -216,7 +223,7 @@ function ChatInner() {
     }
     if (!changed) return false
     const updated = cur.map((m) => byId.get(m.id) || m)
-    const next = prepend ? [...additions, ...updated] : [...updated, ...additions]
+    const next = [...updated, ...additions].sort(byCreatedAt)
     msgsRef.current = next
     setMsgs(next)
     return true
