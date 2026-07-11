@@ -6,7 +6,7 @@
  * so Nimue and the dashboard share channels with no distinction.
  */
 
-import { apiFetch, payloadFetch } from './payload-client'
+import { apiFetch, payloadFetch, getCurrentEnterprise } from './payload-client'
 import { extractText, imagesFromAttachments, type LeoImage } from './leo'
 
 export interface Channel {
@@ -121,4 +121,72 @@ export async function sendChannelMessage(
     }
     throw new Error(msg)
   }
+}
+
+const slugify = (s: string) =>
+  s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50)
+
+/**
+ * Create a channel in a space. Any signed-in member can (Channels.access.create =
+ * Boolean(user)); tenant is passed explicitly so it lands on the active portal.
+ */
+export async function createChannel(
+  spaceId: string,
+  name: string,
+  type = 'general',
+): Promise<{ ok: boolean; channel?: Channel; error?: string }> {
+  const slug = slugify(name)
+  if (!slug) return { ok: false, error: 'Give the channel a name.' }
+  const { tenantId } = getCurrentEnterprise()
+  const res = await apiFetch('/api/channels', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: name.trim(),
+      slug,
+      space: Number(spaceId),
+      type,
+      ...(tenantId != null ? { tenant: tenantId } : {}),
+    }),
+  })
+  const raw = await res.text()
+  let data: any = {}
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok) {
+    return { ok: false, error: data?.errors?.[0]?.message || data?.message || `HTTP ${res.status}` }
+  }
+  const d = data?.doc ?? data
+  return { ok: true, channel: { id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type } }
+}
+
+/**
+ * Create a share-able invite to a space (Life360-style). Returns the invite URL —
+ * the caller shares it however. Backed by POST /api/space-ops/invite; a tenant_admin
+ * or space_admin of the space may invite. `email` is optional (emails the link too).
+ */
+export async function createSpaceInvite(
+  spaceId: string,
+  email?: string,
+): Promise<{ ok: boolean; inviteUrl?: string; error?: string }> {
+  const res = await apiFetch('/api/space-ops/invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spaceId: Number(spaceId), ...(email ? { email } : {}) }),
+  })
+  const raw = await res.text()
+  let data: any = {}
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok) {
+    return { ok: false, error: data?.error || data?.errors?.[0]?.message || `HTTP ${res.status}` }
+  }
+  const inviteUrl: string | undefined = data?.inviteUrl || data?.invitation?.inviteUrl
+  return { ok: true, inviteUrl }
 }

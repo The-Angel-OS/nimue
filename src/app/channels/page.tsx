@@ -3,14 +3,63 @@
 import React, { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { listChannels, type Channel } from '@/lib/channels'
+import { listChannels, createChannel, createSpaceInvite, type Channel } from '@/lib/channels'
 import { PortalRibbon } from '@/components/PortalRibbon'
+
+/** Share a link via the native sheet if available, else copy to clipboard. */
+async function shareLink(url: string, title: string): Promise<'shared' | 'copied' | 'none'> {
+  try {
+    const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> }
+    if (typeof nav.share === 'function') {
+      await nav.share({ title, text: title, url })
+      return 'shared'
+    }
+  } catch {
+    /* user cancelled or unsupported → fall back to copy */
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    return 'copied'
+  } catch {
+    return 'none'
+  }
+}
+
+const pill = (color: string): React.CSSProperties => ({
+  padding: '0.35rem 0.7rem',
+  borderRadius: 999,
+  fontSize: '0.58rem',
+  letterSpacing: '0.12em',
+  fontWeight: 700,
+  color,
+  background: 'transparent',
+  border: `1px solid ${color}66`,
+  cursor: 'pointer',
+  WebkitTapHighlightColor: 'transparent',
+})
+const inputStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  padding: '0.6rem 0.75rem',
+  borderRadius: 10,
+  border: '1px solid rgba(153,204,255,0.25)',
+  background: 'rgba(17,17,34,0.7)',
+  color: '#e8ecff',
+  fontSize: '0.85rem',
+}
 
 function ChannelsInner() {
   const sp = useSearchParams()
   const spaceId = sp.get('space') || ''
   const spaceName = sp.get('name') || 'Space'
   const [channels, setChannels] = useState<Channel[] | null>(null)
+
+  // Create-channel + invite panels.
+  const [panel, setPanel] = useState<'none' | 'create' | 'invite'>('none')
+  const [chName, setChName] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
 
   useEffect(() => {
     if (!spaceId) {
@@ -19,6 +68,44 @@ function ChannelsInner() {
     }
     listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
   }, [spaceId])
+
+  async function submitChannel() {
+    if (busy) return
+    setBusy(true)
+    setNote(null)
+    const r = await createChannel(spaceId, chName)
+    setBusy(false)
+    if (!r.ok) {
+      setNote(r.error || 'Could not create the channel.')
+      return
+    }
+    if (r.channel) setChannels((cur) => [...(cur || []), r.channel!])
+    setChName('')
+    setPanel('none')
+    setNote(null)
+  }
+
+  async function submitInvite() {
+    if (busy) return
+    setBusy(true)
+    setNote(null)
+    const r = await createSpaceInvite(spaceId, inviteEmail.trim() || undefined)
+    setBusy(false)
+    if (!r.ok || !r.inviteUrl) {
+      setNote(r.error || 'Could not create the invite.')
+      return
+    }
+    const outcome = await shareLink(r.inviteUrl, `Join ${spaceName} on The Angel OS`)
+    setInviteEmail('')
+    setPanel('none')
+    setNote(
+      outcome === 'shared'
+        ? 'Invite shared.'
+        : outcome === 'copied'
+          ? 'Invite link copied to clipboard.'
+          : `Invite link: ${r.inviteUrl}`,
+    )
+  }
 
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
@@ -33,13 +120,70 @@ function ChannelsInner() {
         <p style={{ marginTop: 4, fontSize: '0.6rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
           {channels == null ? 'Loading channels…' : `${channels.length} channel${channels.length === 1 ? '' : 's'}`}
         </p>
+        {/* Actions — create a channel, invite people (Life360-style share). */}
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button type="button" style={pill('var(--lcars-green)')} onClick={() => { setPanel(panel === 'create' ? 'none' : 'create'); setNote(null) }}>
+            + CHANNEL
+          </button>
+          <button type="button" style={pill('var(--lcars-amber)')} onClick={() => { setPanel(panel === 'invite' ? 'none' : 'invite'); setNote(null) }}>
+            ⤴ INVITE
+          </button>
+        </div>
       </header>
+
+      {panel === 'create' && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <input
+            style={inputStyle}
+            placeholder="New channel name…"
+            value={chName}
+            onChange={(e) => setChName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submitChannel()}
+            autoFocus
+          />
+          <button type="button" style={pill('var(--lcars-green)')} disabled={busy || !chName.trim()} onClick={submitChannel}>
+            {busy ? '…' : 'CREATE'}
+          </button>
+        </div>
+      )}
+
+      {panel === 'invite' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              style={inputStyle}
+              placeholder="Email to invite…"
+              type="email"
+              inputMode="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submitInvite()}
+              autoFocus
+            />
+            <button type="button" style={pill('var(--lcars-amber)')} disabled={busy || !inviteEmail.trim()} onClick={submitInvite}>
+              {busy ? '…' : 'SEND'}
+            </button>
+          </div>
+          <p style={{ fontSize: '0.6rem', color: 'var(--lcars-text-muted)', letterSpacing: '0.04em' }}>
+            They get a link to join {spaceName}. You can share it however you like.
+          </p>
+        </div>
+      )}
+
+      {note && (
+        <div style={{ marginBottom: 14, padding: '0.7rem 0.85rem', borderRadius: 10, border: '1px solid rgba(245,166,35,0.3)', background: 'rgba(245,166,35,0.06)', fontSize: '0.72rem', color: 'var(--lcars-text-muted)', wordBreak: 'break-all' }}>
+          {note}
+        </div>
+      )}
 
       {channels == null ? (
         <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)' }}>⟳ LOADING…</p>
       ) : channels.length === 0 ? (
-        <div style={{ border: '1px solid rgba(153,204,255,0.15)', borderRadius: 12, padding: '1.25rem', fontSize: '0.78rem', color: 'var(--lcars-text-muted)' }}>
-          No channels here yet.
+        <div style={{ border: '1px solid rgba(153,204,255,0.15)', borderRadius: 12, padding: '1.25rem', fontSize: '0.78rem', color: 'var(--lcars-text-muted)', textAlign: 'center' }}>
+          <p style={{ margin: 0 }}>No channels here yet.</p>
+          <button type="button" style={{ ...pill('var(--lcars-green)'), marginTop: 12 }} onClick={() => { setPanel('create'); setNote(null) }}>
+            + CREATE THE FIRST CHANNEL
+          </button>
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
