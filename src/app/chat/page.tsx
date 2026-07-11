@@ -203,9 +203,15 @@ function ChatInner() {
         // This bubble is being streamed locally — don't let the poll's stale copy
         // clobber the live text; the stream owns it until it finishes.
         continue
-      } else if (ex.text !== m.text || ex.images.length !== m.images.length) {
-        byId.set(m.id, { ...ex, text: m.text, images: m.images })
-        changed = true
+      } else {
+        // Never let a poll SHORTEN a message — the server sometimes persists LESS
+        // than it streamed, and truncating a reply the user already read is jarring.
+        const nextText = m.text.length >= ex.text.length ? m.text : ex.text
+        const nextImages = m.images.length >= ex.images.length ? m.images : ex.images
+        if (ex.text !== nextText || ex.images.length !== nextImages.length) {
+          byId.set(m.id, { ...ex, text: nextText, images: nextImages })
+          changed = true
+        }
       }
     }
     if (!changed) return false
@@ -445,16 +451,33 @@ function ChatInner() {
         },
       )
         .then((reply) => {
-          const id = streamingIdRef.current
+          const localId = streamingIdRef.current
           streamingIdRef.current = null
-          if (id === '__leo_streaming__') {
-            // No server id to dedupe against — drop the ephemeral bubble; the poll
-            // surfaces the persisted reply.
-            const next = msgsRef.current.filter((m) => m.id !== id)
-            msgsRef.current = next
-            setMsgs(next)
-          } else if (id) {
-            upsertStreaming(id, { text: reply.text, images: reply.images || [], activeTool: undefined })
+          if (localId) {
+            // Rename the streaming bubble to the SERVER message id (from the `done`
+            // event) so the decaying poll reconciles it BY ID instead of leaving a
+            // duplicate — and lock in the full streamed text. Never remove it (the
+            // old drop-and-repoll path is what made replies vanish then re-appear
+            // truncated).
+            const finalId = reply.messageId != null ? String(reply.messageId) : localId
+            const cur = msgsRef.current
+            const renamed = cur.map((m) =>
+              m.id === localId
+                ? {
+                    ...m,
+                    id: finalId,
+                    text: reply.text || m.text,
+                    images: reply.images && reply.images.length ? reply.images : m.images,
+                    activeTool: undefined,
+                  }
+                : m,
+            )
+            // If the poll already inserted finalId, keep only the first (the renamed
+            // bubble, which holds the full text).
+            const seen = new Set<string>()
+            const deduped = renamed.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
+            msgsRef.current = deduped
+            setMsgs(deduped)
           }
           wake()
           // Auto-read: if this turn was voice-initiated, speak LEO's complete reply once.

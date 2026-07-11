@@ -59,6 +59,9 @@ export interface LeoReply {
   text: string
   images: LeoImage[]
   conversationId?: string
+  /** The persisted message id (from the `done` event) — lets the streaming client
+   *  rename its ephemeral bubble to the server id so the poll reconciles by id. */
+  messageId?: string | number
 }
 
 // Pull markdown / bare image URLs out of LEO's text so they render inline too.
@@ -286,6 +289,7 @@ export async function askLeoStream(
   let event = ''
   let deltaText = ''
   let doneText = ''
+  let messageId: string | number | undefined
   let conversationId: string | undefined
   const images: LeoImage[] = []
 
@@ -318,7 +322,10 @@ export async function askLeoStream(
     } else if ((event === 'images' || event === 'done') && Array.isArray(data.images)) {
       for (const im of data.images as LeoImage[]) if (im?.url) images.push({ ...im, url: absUrl(im.url) })
     }
-    if (event === 'done' && typeof data.text === 'string') doneText = data.text
+    if (event === 'done') {
+      if (typeof data.text === 'string') doneText = data.text
+      if (typeof data.messageId === 'string' || typeof data.messageId === 'number') messageId = data.messageId
+    }
   }
 
   // eslint-disable-next-line no-constant-condition
@@ -334,10 +341,14 @@ export async function askLeoStream(
   }
   if (buf) handleLine(buf)
 
-  const text = doneText || deltaText
+  // Prefer whichever is fuller. The `done` text is the clean/final version, but if
+  // the server persisted LESS than it streamed (a known truncation on some turns),
+  // keep the fuller accumulated deltas so the user never loses visible content.
+  const text = doneText && doneText.length >= deltaText.length ? doneText : deltaText || doneText
   return {
     text,
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
+    messageId,
   }
 }
