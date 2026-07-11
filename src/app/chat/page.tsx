@@ -364,7 +364,7 @@ function ChatInner() {
     setChanImgs(null)
     try {
       const { listChannelImages } = await import('@/lib/media')
-      const imgs = await listChannelImages(spaceId, channelSlug, 40)
+      const imgs = await listChannelImages(spaceId, channelSlug, 60)
       // Only images whose media id is available (not a url fallback) can be reused.
       setChanImgs(imgs.filter((i) => !/^https?:/i.test(i.id)))
     } catch {

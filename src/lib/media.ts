@@ -50,11 +50,21 @@ export async function listImages(limit = 60): Promise<MediaImage[]> {
  * that space+channel, newest first. This is the channel-scoped media view (and
  * what Nimue Wear will cycle through). Deduped by url.
  */
-export async function listChannelImages(spaceId: string, channelSlug: string, limit = 50): Promise<MediaImage[]> {
+export async function listChannelImages(
+  spaceId: string,
+  channelSlug: string,
+  maxImages = 60,
+): Promise<MediaImage[]> {
+  // `maxImages` caps the RESULT (images), independent of how sparsely they're
+  // spread across messages. We scan a BOUNDED window of recent messages so a
+  // channel with thousands of them never blows out the query, collect images
+  // newest-first, and stop at the cap. Both the reuse picker and the media viewer
+  // call this — same cap, same cost, no runaway.
+  const MSG_SCAN = 200
   const q =
     `/api/messages?where[space][equals]=${encodeURIComponent(spaceId)}` +
     `&where[channel][equals]=${encodeURIComponent(channelSlug)}` +
-    `&sort=-createdAt&limit=${limit}&depth=2`
+    `&sort=-createdAt&limit=${MSG_SCAN}&depth=2`
   const res = await apiFetch(q)
   const data = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
   const out: MediaImage[] = []
@@ -69,6 +79,7 @@ export async function listChannelImages(spaceId: string, channelSlug: string, li
         alt: img.alt,
         createdAt: (d.createdAt as string) || undefined,
       })
+      if (out.length >= maxImages) return out // capped — newest `maxImages`
     }
   }
   return out
