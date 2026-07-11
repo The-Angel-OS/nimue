@@ -244,6 +244,9 @@ export interface LeoStreamEvent {
   toolStatus?: string
   /** delta: the incremental text chunk. */
   text?: string
+  /** start: the server message id — so the client can dedupe the streaming bubble
+   *  against the polled/persisted copy (same id) instead of double-rendering. */
+  messageId?: string | number
 }
 
 /**
@@ -301,7 +304,8 @@ export async function askLeoStream(
     }
     if (event === 'start') {
       if (typeof data.conversationId === 'string') conversationId = data.conversationId
-      onEvent({ type: 'start' })
+      const mid = typeof data.messageId === 'string' || typeof data.messageId === 'number' ? data.messageId : undefined
+      onEvent({ type: 'start', messageId: mid })
     } else if (event === 'delta' && typeof data.text === 'string') {
       deltaText += data.text
       onEvent({ type: 'delta', text: data.text })

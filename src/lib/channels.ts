@@ -24,6 +24,9 @@ export interface ChannelMsg {
   authorName: string
   isAgent: boolean
   createdAt: string
+  /** Live tool-call status while LEO is streaming (e.g. "running check_solvency").
+   *  Ephemeral — cleared when the reply finishes. */
+  activeTool?: string
 }
 
 export interface ChannelHistory {

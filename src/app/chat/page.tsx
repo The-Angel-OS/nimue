@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, type ChannelMsg, type Channel } from '@/lib/channels'
-import { askLeo, type LeoImage } from '@/lib/leo'
+import { askLeoStream, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
@@ -165,6 +165,9 @@ function ChatInner() {
   }
   const oldestRef = useRef<string | undefined>(undefined)
   const msgsRef = useRef<ChannelMsg[]>([])
+  // While LEO is streaming into a bubble, the decaying poll must NOT overwrite its
+  // live text with the (stale placeholder) persisted copy of the same id.
+  const streamingIdRef = useRef<string | null>(null)
   const loadingMoreRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -196,6 +199,10 @@ function ChatInner() {
       if (!ex) {
         additions.push(m)
         changed = true
+      } else if (m.id === streamingIdRef.current) {
+        // This bubble is being streamed locally — don't let the poll's stale copy
+        // clobber the live text; the stream owns it until it finishes.
+        continue
       } else if (ex.text !== m.text || ex.images.length !== m.images.length) {
         byId.set(m.id, { ...ex, text: m.text, images: m.images })
         changed = true
@@ -207,6 +214,28 @@ function ChatInner() {
     msgsRef.current = next
     setMsgs(next)
     return true
+  }
+
+  // Create/update the ephemeral LEO bubble as its reply streams in.
+  function upsertStreaming(id: string, patch: Partial<ChannelMsg>) {
+    const cur = msgsRef.current
+    const has = cur.some((m) => m.id === id)
+    const next = has
+      ? cur.map((m) => (m.id === id ? { ...m, ...patch } : m))
+      : [
+          ...cur,
+          {
+            id,
+            text: '',
+            images: [],
+            authorName: 'LEO',
+            isAgent: true,
+            createdAt: new Date().toISOString(),
+            ...patch,
+          } as ChannelMsg,
+        ]
+    msgsRef.current = next
+    setMsgs(next)
   }
 
   // Persist the last-viewed channel from the CHAT page itself — the single source
@@ -390,21 +419,52 @@ function ChatInner() {
       // Drive LEO's response — same as the web (post msg, THEN trigger /api/leo/stream).
       // Without this, channel messages never reach LEO. The decaying poll surfaces
       // the reply (persisted by the stream endpoint) within a couple seconds.
-      askLeo(text || 'Take an inventory of the items in these photos.', {
-        spaceId,
-        channelSlug,
-        images: visionImages,
-      })
+      askLeoStream(
+        text || 'Take an inventory of the items in these photos.',
+        { spaceId, channelSlug, images: visionImages },
+        (ev) => {
+          if (ev.type === 'start') {
+            const id = ev.messageId != null ? String(ev.messageId) : '__leo_streaming__'
+            streamingIdRef.current = id
+            upsertStreaming(id, { text: '', activeTool: undefined })
+            scrollToBottom()
+          } else if (ev.type === 'delta') {
+            const id = streamingIdRef.current
+            if (id) {
+              const prev = msgsRef.current.find((m) => m.id === id)?.text || ''
+              upsertStreaming(id, { text: prev + (ev.text || ''), activeTool: undefined })
+              scrollToBottom()
+            }
+          } else if (ev.type === 'tool_call') {
+            const id = streamingIdRef.current
+            if (id && ev.name) {
+              const verb = ev.toolStatus === 'executed' ? 'ran' : ev.toolStatus === 'executing' ? 'running' : 'calling'
+              upsertStreaming(id, { activeTool: `${verb} ${ev.name}` })
+            }
+          }
+        },
+      )
         .then((reply) => {
+          const id = streamingIdRef.current
+          streamingIdRef.current = null
+          if (id === '__leo_streaming__') {
+            // No server id to dedupe against — drop the ephemeral bubble; the poll
+            // surfaces the persisted reply.
+            const next = msgsRef.current.filter((m) => m.id !== id)
+            msgsRef.current = next
+            setMsgs(next)
+          } else if (id) {
+            upsertStreaming(id, { text: reply.text, images: reply.images || [], activeTool: undefined })
+          }
           wake()
-          // Auto-read: if this turn was voice-initiated, speak LEO's complete
-          // reply once (the buffered askLeo result is the full text).
+          // Auto-read: if this turn was voice-initiated, speak LEO's complete reply once.
           if (voiceReplyPendingRef.current && reply.text?.trim()) {
             voiceReplyPendingRef.current = false
             toggleSpeak(reply.text)
           }
         })
         .catch(() => {
+          streamingIdRef.current = null
           /* LEO trigger is best-effort; the message is already posted */
         })
     } catch (e) {
@@ -468,6 +528,17 @@ function ChatInner() {
                   }}
                 >
                   <ChatMarkdown text={m.text} />
+                  {/* Live tool-call chip while LEO is working (streams in real time). */}
+                  {m.activeTool && (
+                    <div style={{ marginTop: m.text ? 6 : 0, fontSize: '0.6rem', letterSpacing: '0.05em', color: 'var(--lcars-amber)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span aria-hidden style={{ animation: 'lcars-glow-pulse 1.4s ease-in-out infinite' }}>⚙</span>
+                      {m.activeTool}…
+                    </div>
+                  )}
+                  {/* Nothing yet (just started, before the first token) — a quiet pulse. */}
+                  {m.isAgent && !m.text && !m.activeTool && (
+                    <span aria-hidden style={{ color: 'var(--lcars-text-muted)', animation: 'lcars-glow-pulse 1.4s ease-in-out infinite' }}>…</span>
+                  )}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
                 </div>
                 <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start', alignItems: 'center', flexWrap: 'wrap' }}>
