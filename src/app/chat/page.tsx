@@ -61,7 +61,11 @@ function ChatInner() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [pending, setPending] = useState<Array<{ blob: Blob; preview: string }>>([])
+  // A pending attachment is either a freshly-picked blob (to upload) or a REUSE of
+  // an image already in the channel (just its media id — no re-upload).
+  const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string }>>([])
+  const [picker, setPicker] = useState<boolean>(false)
+  const [chanImgs, setChanImgs] = useState<import('@/lib/media').MediaImage[] | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [newCount, setNewCount] = useState(0)
@@ -318,6 +322,25 @@ function ChatInner() {
     }
   }
 
+  // Open the "reuse an image already in this channel" picker. Channel images are
+  // cloud references, so re-attaching is free — we push the media id, no re-upload.
+  async function openChannelPicker() {
+    setPicker(true)
+    setChanImgs(null)
+    try {
+      const { listChannelImages } = await import('@/lib/media')
+      const imgs = await listChannelImages(spaceId, channelSlug, 40)
+      // Only images whose media id is available (not a url fallback) can be reused.
+      setChanImgs(imgs.filter((i) => !/^https?:/i.test(i.id)))
+    } catch {
+      setChanImgs([])
+    }
+  }
+  function reuseChannelImage(img: import('@/lib/media').MediaImage) {
+    setPending((p) => [...p, { preview: img.url, mediaId: img.id }])
+    setPicker(false)
+  }
+
   async function send(override?: string, viaVoice = false) {
     const text = (override ?? input).trim()
     if ((!text && pending.length === 0) || busy) return
@@ -344,7 +367,15 @@ function ChatInner() {
       const attachments: Array<{ media: number | string; caption?: string }> = []
       const visionImages: LeoImage[] = []
       for (let i = 0; i < shots.length; i++) {
-        const up = await uploadMedia(shots[i].blob, `${channelName} photo ${i + 1}`, `c-${i + 1}.jpg`)
+        const shot = shots[i]!
+        if (shot.mediaId != null) {
+          // Reused channel image — already in cloud storage, just reference it.
+          attachments.push({ media: shot.mediaId })
+          visionImages.push({ url: shot.preview, mediaId: shot.mediaId })
+          continue
+        }
+        if (!shot.blob) continue
+        const up = await uploadMedia(shot.blob, `${channelName} photo ${i + 1}`, `c-${i + 1}.jpg`)
         attachments.push({ media: up.mediaId })
         visionImages.push({ url: up.url, mediaId: up.mediaId })
       }
@@ -629,6 +660,54 @@ function ChatInner() {
 
       {/* Unified composer pill (Anthropic-style): controls grouped inside one
           rounded container with the textarea, mic, and send. */}
+      {picker && (
+        <div
+          onClick={() => setPicker(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', background: 'rgba(0,0,0,0.55)' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--lcars-dark-bg, #0a0a14)',
+              borderTop: '1px solid rgba(204,153,204,0.3)',
+              borderRadius: '16px 16px 0 0',
+              padding: '1rem',
+              paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+              maxHeight: '60vh',
+              overflowY: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <span style={{ fontSize: '0.68rem', letterSpacing: '0.14em', fontWeight: 700, color: 'var(--lcars-lavender)' }}>
+                REUSE FROM #{channelName}
+              </span>
+              <button type="button" onClick={() => setPicker(false)} style={{ background: 'transparent', border: 'none', color: 'var(--lcars-text-muted)', fontSize: '0.85rem', cursor: 'pointer' }}>
+                ✕
+              </button>
+            </div>
+            {chanImgs == null ? (
+              <p style={{ fontSize: '0.7rem', color: 'var(--lcars-blue)', letterSpacing: '0.1em' }}>⟳ LOADING…</p>
+            ) : chanImgs.length === 0 ? (
+              <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>No reusable images in this channel yet.</p>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 8 }}>
+                {chanImgs.map((img) => (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => reuseChannelImage(img)}
+                    style={{ padding: 0, border: '1px solid rgba(204,153,204,0.25)', borderRadius: 10, overflow: 'hidden', background: 'transparent', cursor: 'pointer', aspectRatio: '1', WebkitTapHighlightColor: 'transparent' }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={img.thumbnailURL || img.url} alt={img.alt || 'channel image'} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <div style={{ padding: '0.5rem 0.7rem', paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))', borderTop: '1px solid rgba(153,204,255,0.12)', background: 'rgba(10,10,20,0.9)' }}>
         <div
           style={{
@@ -644,6 +723,7 @@ function ChatInner() {
         >
           <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={composerIcon('var(--lcars-green)', busy)} aria-label="Camera">＋</button>
           <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={composerIcon('var(--lcars-blue)', busy)} aria-label="Pick from gallery">🖼</button>
+          <button type="button" onClick={openChannelPicker} disabled={busy} title="Reuse an image from this channel" style={composerIcon('var(--lcars-lavender)', busy)} aria-label="Reuse a channel image">🗂</button>
           <textarea
             value={input}
             onChange={(e) => { setInput(e.target.value); wake() }}

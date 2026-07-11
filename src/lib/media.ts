@@ -103,16 +103,55 @@ async function resolveTenantId(): Promise<string | number | undefined> {
   return undefined
 }
 
+/**
+ * Downscale an image so it never blows the vision model's per-image limit (an 8K
+ * video still is 20-40MB and Gemini rejects it → "I couldn't read that image").
+ * Caps the longest edge to ~2048px and re-encodes JPEG. Fail-soft: if decode/
+ * canvas is unavailable, or the image is already small, returns the original.
+ */
+export async function downscaleImage(blob: Blob, maxEdge = 2048, quality = 0.85): Promise<Blob> {
+  if (!blob.type.startsWith('image/') || typeof createImageBitmap !== 'function') return blob
+  try {
+    const bitmap = await createImageBitmap(blob)
+    const longest = Math.max(bitmap.width, bitmap.height)
+    // Already small AND not a heavy file → leave it alone (don't recompress).
+    if (longest <= maxEdge && blob.size <= 1_500_000) {
+      bitmap.close?.()
+      return blob
+    }
+    const scale = Math.min(1, maxEdge / longest)
+    const w = Math.max(1, Math.round(bitmap.width * scale))
+    const h = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close?.()
+      return blob
+    }
+    ctx.drawImage(bitmap, 0, 0, w, h)
+    bitmap.close?.()
+    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality))
+    return out && out.size > 0 ? out : blob
+  } catch {
+    return blob
+  }
+}
+
 /** POST a single blob to /api/media (native multipart FormData). Returns id + URL. */
 export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg'): Promise<UploadedMedia> {
   if (blob.size === 0) {
     throw new Error('Photo could not be read (empty). Try the camera, or re-pick from the gallery.')
   }
+  // Shrink before upload — faster upload, cheaper storage, and (the point) small
+  // enough for the vision model to actually read.
+  const toSend = await downscaleImage(blob)
   const tenantId = await resolveTenantId().catch(() => undefined)
   const altText = alt && alt.trim() ? alt : 'photo'
 
   const form = new FormData()
-  form.append('file', blob, filename)
+  form.append('file', toSend, filename)
   // Send fields BOTH ways: individual fields AND Payload's canonical `_payload`
   // JSON (Payload 3's upload handler reads document fields from _payload).
   form.append('alt', altText)
