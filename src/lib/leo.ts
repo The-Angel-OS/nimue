@@ -115,6 +115,7 @@ function parseSSE(raw: string): LeoReply {
   let deltaText = ''
   let doneText = ''
   let conversationId: string | undefined
+  let navigateTo: { path: string; label?: string } | undefined
   const images: LeoImage[] = []
   let event = ''
 
@@ -131,7 +132,13 @@ function parseSSE(raw: string): LeoReply {
         } else if ((event === 'images' || event === 'done') && Array.isArray(data.images)) {
           for (const im of data.images as LeoImage[]) if (im?.url) images.push({ ...im, url: absUrl(im.url) })
         }
-        if (event === 'done' && typeof data.text === 'string') doneText = data.text
+        if (event === 'done') {
+          if (typeof data.text === 'string') doneText = data.text
+          const nav = data.navigateTo as { path?: unknown; label?: unknown } | undefined
+          if (nav && typeof nav.path === 'string') {
+            navigateTo = { path: nav.path, label: typeof nav.label === 'string' ? nav.label : undefined }
+          }
+        }
       } catch {
         /* non-JSON keep-alive or partial line */
       }
@@ -143,6 +150,7 @@ function parseSSE(raw: string): LeoReply {
     text,
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
+    navigateTo,
   }
 }
 
