@@ -42,7 +42,7 @@ export default function ActivityPage() {
 
       <header style={{ marginBottom: '1rem' }}>
         <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ BRIDGE
+          ‹ HOME
         </Link>
         <h1 style={{ marginTop: 6, fontSize: '1.6rem', letterSpacing: '0.2em', fontWeight: 700, color: 'var(--lcars-blue)', textShadow: '0 0 14px rgba(153,204,255,0.3)' }}>
           ACTIVITY LOG

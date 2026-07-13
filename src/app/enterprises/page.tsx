@@ -90,7 +90,7 @@ export default function EnterprisesPage() {
 
       <header style={{ marginBottom: '1rem' }}>
         <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ BRIDGE
+          ‹ HOME
         </Link>
         <h1
           style={{

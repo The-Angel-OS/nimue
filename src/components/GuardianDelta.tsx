@@ -247,7 +247,7 @@ export function GuardianDelta() {
           minHeight: '0.9rem',
         }}
       >
-        {voiceEnabled ? ring.label : 'The Bridge'}
+        {voiceEnabled ? ring.label : 'Home'}
       </div>
 
       {/* Last message from the Guardian Angel channel — tap to dive into the thread. */}

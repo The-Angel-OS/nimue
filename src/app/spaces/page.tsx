@@ -27,7 +27,7 @@ export default function SpacesPage() {
             href="/"
             style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}
           >
-            ‹ BRIDGE
+            ‹ HOME
           </Link>
           <Link
             href="/portals"

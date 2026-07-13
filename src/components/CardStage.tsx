@@ -264,7 +264,7 @@ export function CardStage() {
         </button>
       ) : (
         <div style={{ fontSize: '0.6rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: phase === 'idle' ? 'var(--lcars-text-muted)' : ring.color, minHeight: '0.9rem' }}>
-          {voiceEnabled ? ring.label : 'The Bridge'}
+          {voiceEnabled ? ring.label : 'Home'}
         </div>
       )}
 

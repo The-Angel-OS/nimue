@@ -87,7 +87,7 @@ export default function BrowsePage() {
       {railTop}
       <header style={{ marginBottom: '0.75rem' }}>
         <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ BRIDGE
+          ‹ HOME
         </Link>
         <p style={{ marginTop: 6, fontSize: '0.55rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
           {entName}

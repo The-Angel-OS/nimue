@@ -85,7 +85,7 @@ function MediaViewer() {
           href={scoped ? `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}` : '/'}
           style={{ color: 'var(--lcars-amber)', fontSize: '0.7rem', letterSpacing: '0.16em', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55%' }}
         >
-          ← {scoped ? `#${channelName}` : 'BRIDGE'}
+          ← {scoped ? `#${channelName}` : 'HOME'}
         </Link>
         <span style={{ fontSize: '0.62rem', letterSpacing: '0.18em', color: 'var(--lcars-blue)' }}>
           {count ? `${i + 1} / ${count}` : 'MEDIA'}
