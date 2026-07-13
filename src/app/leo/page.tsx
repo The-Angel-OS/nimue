@@ -28,7 +28,10 @@ export default function LeoRedirect() {
             `/chat?space=${encodeURIComponent(ch.spaceId)}` +
             `&channel=${encodeURIComponent(ch.channelSlug)}` +
             `&name=${encodeURIComponent('Leo')}` +
-            `&space_name=${encodeURIComponent('Direct Messages')}`
+            `&space_name=${encodeURIComponent('Direct Messages')}` +
+            // Reserved: reached only via the delta button, so /chat must not persist
+            // it as the RESUME channel (see chat page `reserved`).
+            `&reserved=1`
           router.replace(q)
         } else {
           setNote('Sign in to talk to Leo.')

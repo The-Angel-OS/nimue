@@ -100,7 +100,12 @@ export default function BridgePage() {
       await startGoogleLogin()
       await getMe().catch(() => null)
       await ensureGuardianAngel().catch(() => null)
-      router.push('/leo')
+      // Land on the home hub (this page, authed), NOT straight into the Leo DM.
+      // The delta button is always one tap away for Leo; login should deposit you
+      // HOME — Daily Bread, Resume, My Portals — on your guardian portal. A full
+      // load re-runs the mount effects (token hydrate, conn, bread) reliably in
+      // the native webview rather than juggling SPA state.
+      window.location.assign('/')
     } catch (e) {
       setAuthErr(e instanceof Error ? e.message : 'Sign-in failed')
     } finally {
@@ -382,7 +387,7 @@ export default function BridgePage() {
       )}
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(88vw, 460px)' }}>
-        {lastChannel && (
+        {lastChannel && !lastChannel.includes('reserved=1') && (
           <Link
             href={lastChannel}
             style={{

@@ -56,6 +56,11 @@ function ChatInner() {
   const channelSlug = sp.get('channel') || ''
   const channelName = sp.get('name') || channelSlug
   const spaceName = sp.get('space_name') || ''
+  // The Leo/Nimue guardian DM opens with reserved=1 (set by the /leo redirect).
+  // It's reached exclusively through the delta button, so it must NEVER be saved
+  // as nimue.lastChannel — that slot backs RESUME, and RESUME is for the last
+  // PLACE you were, not the always-one-tap-away guardian line.
+  const reserved = sp.get('reserved') === '1'
 
   const [msgs, setMsgs] = useState<ChannelMsg[]>([])
   const [input, setInput] = useState('')
@@ -261,7 +266,7 @@ function ChatInner() {
   // never updated nimue.lastChannel, so Resume kept reopening whatever `browse`
   // last stored (the #Page:Home default). Writing it here covers every entry path.
   useEffect(() => {
-    if (!spaceId || !channelSlug) return
+    if (!spaceId || !channelSlug || reserved) return
     try {
       const url = `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}&space_name=${encodeURIComponent(spaceName)}`
       window.localStorage.setItem('nimue.lastChannel', url)
@@ -269,7 +274,7 @@ function ChatInner() {
     } catch {
       /* ignore */
     }
-  }, [spaceId, channelSlug, channelName, spaceName])
+  }, [spaceId, channelSlug, channelName, spaceName, reserved])
 
   useEffect(() => {
     getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
