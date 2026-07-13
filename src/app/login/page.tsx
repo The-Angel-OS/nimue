@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { login, getMe, hydrateToken, ensureGuardianAngel, type AuthUser } from '@/lib/auth'
+import { login, getMe, hydrateToken, ensureGuardianAngel, logout, type AuthUser } from '@/lib/auth'
 import { startGoogleLogin } from '@/lib/oauth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 
@@ -34,11 +34,22 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [acct, setAcct] = useState<'' | 'switch' | 'logout'>('')
   const [err, setErr] = useState<string | null>(null)
   const [me, setMe] = useState<AuthUser | null>(null)
+  // Where to land after a successful sign-in. A gated deep-link (e.g. /leo)
+  // sends users here as /login?next=/leo and expects to round-trip back.
+  const [next, setNext] = useState<string>('/portals')
 
   useEffect(() => {
     setEntName(getCurrentEnterprise().name)
+    try {
+      const n = new URLSearchParams(window.location.search).get('next')
+      // Only honour SAME-APP paths (never an external URL) — open-redirect guard.
+      if (n && n.startsWith('/')) setNext(n)
+    } catch {
+      /* ignore */
+    }
     // If a token is already stored for this enterprise, show signed-in state.
     hydrateToken().then(async (tok) => {
       if (tok) setMe(await getMe().catch(() => null))
@@ -54,7 +65,7 @@ export default function LoginPage() {
       setMe(user)
       // Magnetic anchor: ensure their home guardian angel exists before they land.
       await ensureGuardianAngel().catch(() => null)
-      router.push('/portals')
+      router.push(next)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Login failed')
     } finally {
@@ -70,12 +81,47 @@ export default function LoginPage() {
       setMe(await getMe().catch(() => null))
       // Magnetic anchor: ensure their home guardian angel exists before they land.
       await ensureGuardianAngel().catch(() => null)
-      router.push('/portals')
+      router.push(next)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Google sign-in failed')
     } finally {
       setBusy(false)
     }
+  }
+
+  // ── Account management — /login is the single account surface. Switch swaps
+  //    identity (sign out → Google with the chooser forced); Log out clears the
+  //    token and returns to the signed-out form right here.
+  async function onSwitchAccount() {
+    setAcct('switch')
+    setErr(null)
+    try {
+      await logout()
+    } catch {
+      /* token cleared locally regardless */
+    }
+    try {
+      await startGoogleLogin(true)
+      setMe(await getMe().catch(() => null))
+      await ensureGuardianAngel().catch(() => null)
+      router.push(next)
+    } catch (e) {
+      setMe(null)
+      setErr(e instanceof Error ? e.message : 'Switch failed')
+    } finally {
+      setAcct('')
+    }
+  }
+
+  async function onLogout() {
+    setAcct('logout')
+    try {
+      await logout()
+    } catch {
+      /* best-effort — token is cleared locally regardless */
+    }
+    setMe(null)
+    setAcct('')
   }
 
   return (
@@ -103,9 +149,30 @@ export default function LoginPage() {
               <div style={{ marginTop: 2, fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>{me.roles.join(' · ')}</div>
             )}
           </div>
+          {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
           <Link href="/portals" style={{ textAlign: 'center', padding: '0.8rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-amber)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.2em', textDecoration: 'none' }}>
             ENTER ▸ MY PORTALS
           </Link>
+
+          {/* Account controls — /login is the single account surface. */}
+          <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+            <button
+              type="button"
+              onClick={onSwitchAccount}
+              disabled={acct !== ''}
+              style={{ flex: 1, padding: '0.7rem', borderRadius: 999, fontSize: '0.62rem', letterSpacing: '0.12em', fontWeight: 700, cursor: acct ? 'wait' : 'pointer', color: 'var(--lcars-blue)', background: 'transparent', border: '1px solid rgba(153,204,255,0.4)', WebkitTapHighlightColor: 'transparent' }}
+            >
+              {acct === 'switch' ? '⟳ SWITCHING…' : '⇄ SWITCH ACCOUNT'}
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              disabled={acct !== ''}
+              style={{ flex: 1, padding: '0.7rem', borderRadius: 999, fontSize: '0.62rem', letterSpacing: '0.12em', fontWeight: 700, cursor: acct ? 'wait' : 'pointer', color: 'var(--lcars-text-muted)', background: 'transparent', border: '1px solid rgba(153,204,255,0.2)', WebkitTapHighlightColor: 'transparent' }}
+            >
+              {acct === 'logout' ? '⟳ …' : '⏻ LOG OUT'}
+            </button>
+          </div>
         </div>
       ) : (
         <form onSubmit={onSubmit} style={{ display: 'grid', gap: 12 }}>

@@ -125,7 +125,14 @@ function ReaderInner() {
   const [error, setError] = useState<string | undefined>()
 
   useEffect(() => {
-    if (!soulId) return
+    // No ?soul= (malformed deep link): don't sit on the spinner forever — clear
+    // loading so the "Work not found" branch renders.
+    if (!soulId) {
+      setWork(null)
+      setError('no work specified')
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getWork(soulId).then((r) => {
       setWork(r.work)

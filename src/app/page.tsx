@@ -170,6 +170,28 @@ export default function BridgePage() {
 
   const native = platform === 'android' || platform === 'ios'
 
+  // Still resolving the saved token (authed === null): render a calm neutral
+  // screen — just the mark — so a signed-out user doesn't see the full authed
+  // bridge (GuardianDelta, nav, ACCOUNT) flash for a beat before it collapses to
+  // the sign-in screen.
+  if (authed === null) {
+    return (
+      <main
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem',
+        }}
+      >
+        <div style={{ width: 'min(30vh, 44vw, 150px)', maxWidth: 150, opacity: 0.5, animation: 'lcars-heartbeat 2s ease-in-out infinite' }}>
+          <StarfleetSacredSVG className="w-full h-auto" />
+        </div>
+      </main>
+    )
+  }
+
   // ── Logged-out home v2 — one screen, one action. The free/open content and the
   // enterprise switcher stay reachable ("visible but hidden") behind quiet links,
   // so a first-time user sees only: their angel is waiting → Continue with Google.

@@ -78,7 +78,11 @@ function ChatInner() {
   const [switcher, setSwitcher] = useState(false)
   const [channels, setChannels] = useState<Channel[] | null>(null)
   const [dms, setDms] = useState<Channel[] | null>(null)
+  // meRef for closures (the poll filter, which must not capture a stale value);
+  // meId state for RENDER — a ref update doesn't re-render, so message alignment
+  // would keep showing your own messages as "other" until the next setMsgs.
   const meRef = useRef<string | undefined>(undefined)
+  const [meId, setMeId] = useState<string | undefined>(undefined)
   const router = useRouter()
 
   // Voice loop: dictation in, TTS out. autoSubmit (default ON) fires the message
@@ -296,7 +300,11 @@ function ChatInner() {
   }, [spaceId, channelSlug, channelName, spaceName, reserved])
 
   useEffect(() => {
-    getMe().then((u) => (meRef.current = u ? String(u.id) : undefined))
+    getMe().then((u) => {
+      const id = u ? String(u.id) : undefined
+      meRef.current = id
+      setMeId(id)
+    })
     installCortex() // wake Nimue's cortex (borrowed mind) — idempotent, post-auth
     ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
     if (!spaceId || !channelSlug) return
@@ -578,7 +586,7 @@ function ChatInner() {
           <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text-muted)', marginTop: '1rem' }}>No messages yet — say hello.</p>
         )}
         {msgs.map((m) => {
-          const isMe = m.authorId && meRef.current && m.authorId === meRef.current
+          const isMe = m.authorId && meId && m.authorId === meId
           return (
             <div key={m.id} style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
               <div style={{ maxWidth: '85%' }}>
