@@ -202,8 +202,10 @@ export function CardStage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, width: '100%' }}>
-      {/* Focal slot — the Delta breathes here, or a card materializes over it. */}
-      <div style={{ position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: 'min(46vh, 320px)', justifyContent: 'center' }}>
+      {/* Focal slot — a FIXED-height stage so the layout never jumps as you swipe
+          between a tall image card, a short resume card, or the breathing Delta.
+          Everything below stays put; cards/Delta center within this fixed box. */}
+      <div style={{ position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', height: 'min(56vh, 440px)', justifyContent: 'center' }}>
         {current ? (
           <CardView
             card={current}
@@ -268,19 +270,28 @@ export function CardStage() {
         </div>
       )}
 
-      {/* Resurface — a dismissed card isn't gone; bring cleared cards back. Shows
-          whenever anything is dismissed, so a card is always recoverable. */}
+      {/* Minimized-cards glyph — a dismissed card isn't gone, it minimizes to this
+          little stacked-cards glyph. Tap it and the cards animate back up (fade-up).
+          Always present while anything is minimized, so a card is never lost. */}
       {stage.dismissedCount > 0 && (
         <button
           type="button"
           onClick={stage.resurface}
+          aria-label={`Bring back ${stage.dismissedCount} minimized card${stage.dismissedCount === 1 ? '' : 's'}`}
+          title="Bring your cards back"
           style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.3rem 0.75rem', borderRadius: 999,
-            border: '1px solid rgba(153,204,255,0.3)', background: 'transparent', color: 'var(--lcars-blue)',
-            fontSize: '0.56rem', fontWeight: 700, letterSpacing: '0.14em', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+            display: 'inline-flex', alignItems: 'center', gap: 7, padding: '0.34rem 0.7rem', borderRadius: 12,
+            border: '1px solid rgba(153,204,255,0.28)', background: 'rgba(17,17,34,0.55)', color: 'var(--lcars-blue)',
+            fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer',
+            WebkitTapHighlightColor: 'transparent', animation: 'lcars-heartbeat 2.6s ease-in-out infinite',
           }}
         >
-          ⟲ SHOW {stage.dismissedCount} CLEARED CARD{stage.dismissedCount === 1 ? '' : 'S'}
+          {/* mini stacked-cards glyph (renders reliably vs an emoji) */}
+          <span style={{ position: 'relative', width: 16, height: 13, display: 'inline-block', flexShrink: 0 }}>
+            <span style={{ position: 'absolute', left: 0, top: 3, width: 11, height: 8, borderRadius: 2, border: '1px solid var(--lcars-blue)', opacity: 0.45 }} />
+            <span style={{ position: 'absolute', left: 4, top: 0, width: 11, height: 8, borderRadius: 2, border: '1px solid var(--lcars-blue)', background: 'rgba(10,10,20,0.9)' }} />
+          </span>
+          {stage.dismissedCount} ↑
         </button>
       )}
 
@@ -331,6 +342,9 @@ function CardView({
       onTouchEnd={onTouchEnd}
       style={{
         width: 'min(90vw, 420px)',
+        maxHeight: '100%', // fit the fixed focal slot — never push the layout below
+        display: 'flex',
+        flexDirection: 'column',
         borderRadius: 18,
         border: `1px solid ${accent}44`,
         background: 'linear-gradient(180deg, rgba(17,17,34,0.86), rgba(10,10,20,0.92))',
@@ -355,10 +369,11 @@ function CardView({
 
       {card.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={card.imageUrl} alt={card.title || ''} onClick={onOpenDetail} style={{ width: '100%', maxHeight: '42vh', objectFit: 'cover', display: 'block', cursor: 'pointer', background: '#0a0a14' }} />
+        <img src={card.imageUrl} alt={card.title || ''} onClick={onOpenDetail} style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', flexShrink: 0, cursor: 'pointer', background: '#0a0a14' }} />
       )}
 
-      <div style={{ padding: '0.9rem 1rem 1rem' }}>
+      {/* content region — scrolls within the card if it would exceed the fixed slot */}
+      <div style={{ padding: '0.9rem 1rem 1rem', flex: 1, minHeight: 0, overflowY: 'auto' }}>
         {card.eyebrow && (
           <div style={{ fontSize: '0.56rem', letterSpacing: '0.14em', fontWeight: 700, color: accent, marginBottom: 6, textTransform: 'uppercase' }}>{card.eyebrow}</div>
         )}
@@ -395,7 +410,7 @@ function CardView({
 
       {/* Navigation — discreet ‹ › flanking the stack dots. Only with a queue. */}
       {count > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 0 12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 0 12px', flexShrink: 0 }}>
           <button
             type="button"
             onClick={onPrev}
