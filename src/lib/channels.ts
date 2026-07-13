@@ -7,7 +7,7 @@
  */
 
 import { apiFetch, payloadFetch, getCurrentEnterprise, listSpaces } from './payload-client'
-import { extractText, imagesFromAttachments, type LeoImage } from './leo'
+import { extractText, imagesFromAttachments, extractImagesFromText, stripImageMarkdown, type LeoImage } from './leo'
 
 export interface Channel {
   id: string
@@ -139,10 +139,20 @@ export async function loadChannelHistory(
   const messages: ChannelMsg[] = docs
     .map((d) => {
       const author = d.author && typeof d.author === 'object' ? d.author : null
+      // A persisted message may carry an image as a markdown link in its text
+      // (e.g. Leo's generated images) rather than a media attachment. Pull those
+      // into image CARDS and strip the markdown, so a reloaded thread renders the
+      // same way the live reply did (image below the text, no broken ![…](…)).
+      const rawText = extractText(d.content)
+      const textImages = extractImagesFromText(rawText)
+      const seenUrls = new Set<string>()
+      const images = [...imagesFromAttachments(d.attachments), ...textImages].filter((im) =>
+        im.url && !seenUrls.has(im.url) ? (seenUrls.add(im.url), true) : false,
+      )
       return {
         id: String(d.id),
-        text: extractText(d.content),
-        images: imagesFromAttachments(d.attachments),
+        text: textImages.length ? stripImageMarkdown(rawText) : rawText,
+        images,
         authorId: author ? String(author.id) : undefined,
         authorName: author ? String(author.name || author.email || 'Unknown') : d.messageType === 'ai_agent' ? 'LEO' : 'Unknown',
         isAgent: d.messageType === 'ai_agent',

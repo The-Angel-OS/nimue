@@ -92,17 +92,35 @@ export interface LeoReply {
   navigateTo?: { path: string; label?: string }
 }
 
-// Pull markdown / bare image URLs out of LEO's text so they render inline too.
-const IMG_RE = /!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)]+\.(?:png|jpe?g|gif|webp|svg)(?:\?[^\s)]*)?)/gi
+// Pull markdown / bare image URLs out of LEO's text so they render as image CARDS
+// (same MsgImage card as the Delta face) instead of raw markdown. The markdown URL
+// may be RELATIVE (e.g. `/api/media/file/leo-generated-….jpg` — how Leo hands back
+// a generated image), so match `/…` too, not just `http(s)://`; absUrl resolves it
+// to the Core host (a relative path would otherwise 404 against the native webview).
+const IMG_MD_RE = /!\[[^\]]*\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/gi
+const IMG_BARE_RE = /(https?:\/\/[^\s)]+\.(?:png|jpe?g|gif|webp|svg)(?:\?[^\s)]*)?)/gi
 
-function extractImagesFromText(text: string): LeoImage[] {
+export function extractImagesFromText(text: string): LeoImage[] {
   const out: LeoImage[] = []
   let m: RegExpExecArray | null
-  while ((m = IMG_RE.exec(text)) !== null) {
-    const url = m[1] || m[2]
-    if (url) out.push({ url: absUrl(url) })
+  IMG_MD_RE.lastIndex = 0
+  while ((m = IMG_MD_RE.exec(text)) !== null) {
+    if (m[1]) out.push({ url: absUrl(m[1]) })
+  }
+  IMG_BARE_RE.lastIndex = 0
+  while ((m = IMG_BARE_RE.exec(text)) !== null) {
+    if (m[1]) out.push({ url: absUrl(m[1]) })
   }
   return out
+}
+
+/** Remove image markdown from the display text so the image shows ONLY as a card
+ *  below the message (not as a broken/duplicate inline `![…](…)`). */
+export function stripImageMarkdown(text: string): string {
+  return text
+    .replace(IMG_MD_RE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 function dedupeImages(imgs: LeoImage[]): LeoImage[] {
@@ -147,7 +165,7 @@ function parseSSE(raw: string): LeoReply {
 
   const text = doneText || deltaText
   return {
-    text,
+    text: stripImageMarkdown(text),
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
     navigateTo,
@@ -390,7 +408,7 @@ export async function askLeoStream(
   // keep the fuller accumulated deltas so the user never loses visible content.
   const text = doneText && doneText.length >= deltaText.length ? doneText : deltaText || doneText
   return {
-    text,
+    text: stripImageMarkdown(text),
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
     messageId,
