@@ -6,7 +6,7 @@
  * so Nimue and the dashboard share channels with no distinction.
  */
 
-import { apiFetch, payloadFetch, getCurrentEnterprise } from './payload-client'
+import { apiFetch, payloadFetch, getCurrentEnterprise, listSpaces } from './payload-client'
 import { extractText, imagesFromAttachments, type LeoImage } from './leo'
 
 export interface Channel {
@@ -14,6 +14,9 @@ export interface Channel {
   slug: string
   name: string
   type?: string
+  /** The space this channel lives in — lets the switcher hop across spaces (a DM
+   *  lives in the DM space, a general channel in the community space, etc.). */
+  spaceId?: string
 }
 
 export interface ChannelMsg {
@@ -45,7 +48,7 @@ export async function listChannels(spaceId: string): Promise<Channel[]> {
     { cacheMode: 'cache-first' },
   )
   const docs = (r.data as any)?.docs ?? []
-  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
+  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type, spaceId: String(spaceId) }))
 }
 
 /**
@@ -59,7 +62,50 @@ export async function listDirectMessages(spaceId: string): Promise<Channel[]> {
     { cacheMode: 'cache-first' },
   )
   const docs = (r.data as any)?.docs ?? []
-  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
+  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type, spaceId: String(spaceId) }))
+}
+
+/**
+ * Portal-wide channels + DMs — aggregate every space the signed-in member belongs
+ * to (the enterprise's spaces), so the quick-switcher shows the FULL picture no
+ * matter which channel you're currently sitting in. This is the interim of "fold
+ * DM into the AI Bus": the Leo/Nimue guardian DM lives in the DM space, so from a
+ * community channel you couldn't see it (and from the DM space you couldn't see
+ * the community channels). Aggregating dissolves that wall — channels first, then
+ * DMs, across all spaces. Each channel carries its spaceId so switching hops the
+ * space too. De-duped by (spaceId, slug).
+ */
+export async function listPortalChannelsAndDms(): Promise<{ channels: Channel[]; dms: Channel[] }> {
+  let spaceIds: string[] = []
+  try {
+    const r = await listSpaces()
+    spaceIds = ((r.data as any)?.docs ?? []).map((s: any) => String(s.id))
+  } catch {
+    /* offline / denied — caller falls back to the current space */
+  }
+  if (!spaceIds.length) return { channels: [], dms: [] }
+
+  const results = await Promise.all(
+    spaceIds.map(async (sid) => {
+      const [chs, dms] = await Promise.all([
+        listChannels(sid).catch(() => [] as Channel[]),
+        listDirectMessages(sid).catch(() => [] as Channel[]),
+      ])
+      return { chs, dms }
+    }),
+  )
+
+  const dedupe = (arr: Channel[]) => {
+    const seen = new Set<string>()
+    return arr.filter((c) => {
+      const key = `${c.spaceId}:${c.slug}`
+      return seen.has(key) ? false : (seen.add(key), true)
+    })
+  }
+  return {
+    channels: dedupe(results.flatMap((r) => r.chs)),
+    dms: dedupe(results.flatMap((r) => r.dms)),
+  }
 }
 
 export async function loadChannelHistory(

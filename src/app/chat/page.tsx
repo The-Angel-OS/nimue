@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, type ChannelMsg, type Channel } from '@/lib/channels'
+import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
@@ -134,25 +134,44 @@ function ChatInner() {
     wake()
   }, { spaceId })
 
-  // Lazy-load the space's channels AND DMs the first time the switcher opens, so
-  // you can hop to either without backing out to Portals.
+  // Lazy-load the PORTAL's channels AND DMs the first time the switcher opens —
+  // aggregated across every space the member belongs to, so from any channel you
+  // can reach any channel or DM (incl. the Leo guardian DM, which lives in the DM
+  // space). Falls back to the current space alone if the portal sweep comes back
+  // empty (offline / access-denied).
   function openSwitcher() {
     setSwitcher(true)
-    if (channels == null && spaceId) {
-      listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
-    }
-    if (dms == null && spaceId) {
-      listDirectMessages(spaceId).then(setDms).catch(() => setDms([]))
+    if (channels == null && dms == null && spaceId) {
+      listPortalChannelsAndDms()
+        .then(({ channels: chs, dms: dmList }) => {
+          if (chs.length || dmList.length) {
+            setChannels(chs)
+            setDms(dmList)
+          } else {
+            // Fallback: at least show the current space.
+            listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
+            listDirectMessages(spaceId).then(setDms).catch(() => setDms([]))
+          }
+        })
+        .catch(() => {
+          listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
+          listDirectMessages(spaceId).then(setDms).catch(() => setDms([]))
+        })
     }
   }
 
   // Swap channel in place — no "navigate up and back". URL change re-runs the
   // load/poll effects; lastChannel persistence (above) follows automatically.
+  // A channel may live in a DIFFERENT space than the current one (portal-wide
+  // switcher), so hop to its spaceId when present.
   function switchTo(c: Channel) {
     setSwitcher(false)
-    if (c.slug === channelSlug) return
+    const targetSpace = c.spaceId || spaceId
+    if (c.slug === channelSlug && targetSpace === spaceId) return
+    // Crossing into a DM space → label it "Direct Messages" like the /leo path.
+    const targetSpaceName = c.type === 'dm' && targetSpace !== spaceId ? 'Direct Messages' : spaceName
     router.replace(
-      `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(c.slug)}&name=${encodeURIComponent(c.name)}&space_name=${encodeURIComponent(spaceName)}`,
+      `/chat?space=${encodeURIComponent(targetSpace)}&channel=${encodeURIComponent(c.slug)}&name=${encodeURIComponent(c.name)}&space_name=${encodeURIComponent(targetSpaceName)}`,
     )
   }
 
@@ -732,7 +751,7 @@ function ChatInner() {
               <span style={{ fontSize: '0.6rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>↗</span>
             </Link>
             <div style={{ padding: '0.2rem 1.1rem 0.5rem', fontSize: '0.55rem', letterSpacing: '0.18em', color: 'var(--lcars-text-muted)' }}>
-              {spaceName.toUpperCase() || 'CHANNELS'}
+              CHANNELS
             </div>
             <div style={{ overflowY: 'auto', padding: '0 0.6rem 0.4rem' }}>
               {channels == null ? (
@@ -741,7 +760,7 @@ function ChatInner() {
                 <p style={{ padding: '1rem 0.6rem', fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>No channels here.</p>
               ) : (
                 channels.map((c) => {
-                  const active = c.slug === channelSlug
+                  const active = c.slug === channelSlug && (c.spaceId ? c.spaceId === spaceId : true)
                   return (
                     <button
                       key={c.id}
@@ -780,7 +799,7 @@ function ChatInner() {
                     DIRECT MESSAGES
                   </div>
                   {dms.map((c) => {
-                    const active = c.slug === channelSlug
+                    const active = c.slug === channelSlug && (c.spaceId ? c.spaceId === spaceId : true)
                     return (
                       <button
                         key={c.id}
