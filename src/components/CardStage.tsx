@@ -115,16 +115,19 @@ export function CardStage() {
       setThinking(false)
       const answered = reply || 'Your guardian didn’t answer that time — tap to open the thread and try again.'
       stage.emit({
-        id: 'guardian-reply', // stable → the latest reply replaces the prior one
+        // UNIQUE id → every reply is its OWN card and ACCUMULATES (swipe the queue
+        // left/right through the session's responses — a compact message viewer).
+        id: `guardian-${Date.now()}`,
         kind: 'guardian',
         source: 'guardian:voice',
         eyebrow: `👼 NIMUE · YOU ASKED: ${text.slice(0, 42)}${text.length > 42 ? '…' : ''}`,
         title: '',
         body: answered,
         createdAt: Date.now(),
+        ttlMs: 1000 * 60 * 90, // session responses persist ~90 min, then self-prune
         actions: [
           { label: 'OPEN THREAD ▸', kind: 'primary', run: openGuardianThread },
-          { label: 'Done', kind: 'dismiss', run: () => {} },
+          { label: 'Minimize', kind: 'dismiss', run: () => {} },
         ],
       })
       if (reply) toggleSpeak(reply)
@@ -381,7 +384,9 @@ function CardView({
           <h2 onClick={onOpenDetail} style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--lcars-amber)', lineHeight: 1.25, cursor: card.detailHref ? 'pointer' : 'default' }}>{card.title}</h2>
         )}
         {card.body && (
-          <p style={{ marginTop: card.title ? 6 : 0, fontSize: '0.82rem', lineHeight: 1.5, color: '#cdd6f4', display: '-webkit-box', WebkitLineClamp: 6, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{card.body}</p>
+          // No line-clamp — a long response reads fully and SCROLLS within the
+          // card's content region (the fixed slot keeps the layout stable).
+          <p style={{ marginTop: card.title ? 6 : 0, fontSize: '0.82rem', lineHeight: 1.5, color: '#cdd6f4', whiteSpace: 'pre-wrap' }}>{card.body}</p>
         )}
 
         {/* actions */}

@@ -12,7 +12,7 @@
  * This is the factory principle as UI: a new producer is a new CardFeed, never a
  * new screen. The same component cropped to top-1 is the Nimue Wear watch face.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export type CardKind =
   | 'suggestion' // proactive Leo / the cortex groundskeeper
@@ -120,35 +120,63 @@ export interface CardStageApi {
  * user is looking at so a background emit doesn't yank the focal slot unless it
  * outranks what's shown.
  */
+// ── Persistent module store ──────────────────────────────────────────────────
+// The queue lives at MODULE scope, NOT component state, so it SURVIVES leaving
+// Home and coming back (Ken: "new cards vanish after you switch away and back").
+// There's one CardStage (home), so one shared session queue. TTL prunes stale
+// cards (guardian replies carry a ttl so the session's responses don't pile up
+// forever). Feeds re-emit their cards on remount (idempotent by id), so the
+// preliminary cards refresh in place while the session's responses stay put.
+interface StageStore {
+  cards: Card[]
+  dismissed: Set<string>
+  viewId: string | null
+}
+const _store: StageStore = { cards: [], dismissed: new Set(), viewId: null }
+const _subs = new Set<() => void>()
+function _notify() {
+  _subs.forEach((f) => {
+    try {
+      f()
+    } catch {
+      /* best-effort */
+    }
+  })
+}
+function _visible(): Card[] {
+  return _store.cards.filter((c) => !_store.dismissed.has(c.id))
+}
+function _upsert(card: Card) {
+  _store.cards = [..._store.cards.filter((c) => c.id !== card.id), card].sort(rank)
+  _store.dismissed.delete(card.id) // a fresh emit of a hidden card un-hides it
+  _notify()
+}
+function _sweep() {
+  const now = Date.now()
+  const kept = _store.cards.filter((c) => !c.ttlMs || now - c.createdAt < c.ttlMs)
+  if (kept.length !== _store.cards.length) {
+    _store.cards = kept
+    _notify()
+  }
+}
+
 export function useCardStage(feeds: CardFeed[]): CardStageApi {
-  const [cards, setCards] = useState<Card[]>([])
-  // The card the user is actively viewing (may not be the top-ranked one if they
-  // swiped). null → follow the top rank (idle or the highest card).
-  const [viewId, setViewId] = useState<string | null>(null)
-  const viewRef = useRef<string | null>(null)
-  viewRef.current = viewId
-  // Dismissed = HIDDEN, not deleted — so a card can be resurfaced (Ken: "couldn't
-  // figure a way to resurface it"). Cleared when the card is re-emitted or on resurface().
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set())
+  const [, tick] = useState(0)
+  const rerender = useCallback(() => tick((t) => (t + 1) % 1_000_000), [])
 
-  const upsert = useCallback((card: Card) => {
-    setCards((prev) => {
-      const without = prev.filter((c) => c.id !== card.id)
-      return [...without, card].sort(rank)
-    })
-    // A fresh emit of a dismissed card un-hides it (e.g. a newer DM message).
-    setDismissedIds((prev) => {
-      if (!prev.has(card.id)) return prev
-      const n = new Set(prev)
-      n.delete(card.id)
-      return n
-    })
-  }, [])
+  // Re-render this component whenever the shared store changes.
+  useEffect(() => {
+    _subs.add(rerender)
+    rerender() // sync to whatever's already in the store (survived a remount)
+    return () => {
+      _subs.delete(rerender)
+    }
+  }, [rerender])
 
-  // Subscribe to all feeds; clean up on unmount / feed change.
+  // Feeds subscribe on mount, emit into the SHARED store (idempotent by id).
   const feedsKey = feeds.map((f) => f.id).join('|')
   useEffect(() => {
-    const unsubs = feeds.map((f) => f.subscribe(upsert))
+    const unsubs = feeds.map((f) => f.subscribe(_upsert))
     return () => unsubs.forEach((u) => {
       try {
         u()
@@ -157,43 +185,33 @@ export function useCardStage(feeds: CardFeed[]): CardStageApi {
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feedsKey, upsert])
+  }, [feedsKey])
 
-  // TTL sweep — prune expired cards once a second (cheap; the list is tiny).
+  // TTL sweep while mounted.
   useEffect(() => {
-    if (!cards.some((c) => c.ttlMs)) return
-    const t = setInterval(() => {
-      const now = Date.now()
-      setCards((prev) => prev.filter((c) => !c.ttlMs || now - c.createdAt < c.ttlMs))
-    }, 1000)
+    const t = setInterval(_sweep, 5000)
     return () => clearInterval(t)
-  }, [cards])
+  }, [])
 
-  // VISIBLE = ranked, minus dismissed. The focal card is the one the user swiped
-  // to (if still visible), else the top-ranked visible card.
-  const visible = cards.filter((c) => !dismissedIds.has(c.id)) // cards is already sorted
-  const viewIdx = viewId ? visible.findIndex((c) => c.id === viewId) : -1
+  const visible = _visible()
+  const viewIdx = _store.viewId ? visible.findIndex((c) => c.id === _store.viewId) : -1
   const index = viewIdx >= 0 ? viewIdx : visible.length ? 0 : -1
   const current = index >= 0 ? visible[index] : null
 
-  // Move within the VISIBLE list. Refs so the callbacks stay stable.
-  const visibleRef = useRef(visible)
-  visibleRef.current = visible
   const step = useCallback((dir: 1 | -1) => {
-    const list = visibleRef.current
+    const list = _visible()
     if (!list.length) return
-    const cur = viewRef.current ? list.findIndex((c) => c.id === viewRef.current) : 0
+    const cur = _store.viewId ? list.findIndex((c) => c.id === _store.viewId) : 0
     const at = cur < 0 ? 0 : cur
     const to = Math.min(Math.max(at + dir, 0), list.length - 1)
-    setViewId(list[to].id)
+    _store.viewId = list[to].id
+    _notify()
   }, [])
   const next = useCallback(() => step(1), [step])
   const prev = useCallback(() => step(-1), [step])
 
-  const cardsRef = useRef(cards)
-  cardsRef.current = cards
   const dismiss = useCallback((id: string) => {
-    const card = cardsRef.current.find((c) => c.id === id)
+    const card = _store.cards.find((c) => c.id === id)
     const act = card?.actions.find((a) => a.kind === 'dismiss')
     if (act) {
       try {
@@ -202,21 +220,21 @@ export function useCardStage(feeds: CardFeed[]): CardStageApi {
         /* best-effort */
       }
     }
-    setDismissedIds((prev) => new Set(prev).add(id))
-    if (viewRef.current === id) {
-      const remaining = visibleRef.current.filter((c) => c.id !== id)
-      setViewId(remaining[0]?.id ?? null)
+    _store.dismissed.add(id)
+    if (_store.viewId === id) {
+      _store.viewId = _visible()[0]?.id ?? null
     }
+    _notify()
   }, [])
 
   const resurface = useCallback(() => {
-    setDismissedIds(new Set())
-    setViewId(null) // jump back to the top-ranked card
+    _store.dismissed.clear()
+    _store.viewId = null
+    _notify()
   }, [])
 
-  const emit = useCallback((card: Card) => upsert(card), [upsert])
-
-  const dismissedCount = cards.filter((c) => dismissedIds.has(c.id)).length
+  const emit = useCallback((card: Card) => _upsert(card), [])
+  const dismissedCount = _store.cards.filter((c) => _store.dismissed.has(c.id)).length
 
   return { current, cards: visible, index, next, prev, dismiss, resurface, dismissedCount, emit }
 }
