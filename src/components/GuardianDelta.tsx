@@ -257,8 +257,10 @@ export function GuardianDelta() {
           onClick={() => {
             const ch = channelRef.current
             if (ch) {
+              // reserved=1 — the guardian thread is reached via the delta face, so it
+              // must never claim the RESUME slot (same contract as the /leo redirect).
               router.push(
-                `/chat?space=${encodeURIComponent(ch.spaceId)}&channel=${encodeURIComponent(ch.channelSlug)}&name=${encodeURIComponent('Nimue')}`,
+                `/chat?space=${encodeURIComponent(ch.spaceId)}&channel=${encodeURIComponent(ch.channelSlug)}&name=${encodeURIComponent('Nimue')}&space_name=${encodeURIComponent('Direct Messages')}&reserved=1`,
               )
             }
           }}
