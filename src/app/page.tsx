@@ -2,15 +2,12 @@
 
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
-import { GuardianDelta } from '@/components/GuardianDelta'
+import { CardStage } from '@/components/CardStage'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { HomeReaderWidget } from '@/components/HomeReaderWidget'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
 import { hasAdvancedPermissions } from '@/lib/portals'
-import type { DailyBread, DailyBreadProgress } from '@/lib/works'
 
 function stardate(): string {
   const now = new Date()
@@ -51,8 +48,6 @@ export default function BridgePage() {
   const [lastChannel, setLastChannel] = useState<string>('')
   const [version, setVersion] = useState<string>('')
   const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
-  const [bread, setBread] = useState<DailyBread | null>(null)
-  const [breadProgress, setBreadProgress] = useState<DailyBreadProgress | null>(null)
   // null = still resolving the saved token; false = signed out; true = signed in.
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
@@ -61,7 +56,6 @@ export default function BridgePage() {
   const [showIntro, setShowIntro] = useState(false)
   // "Find an Enterprise" is a power-user affordance — advanced permissions only.
   const [advanced, setAdvanced] = useState(false)
-  const router = useRouter()
 
   function closeIntro() {
     try {
@@ -146,16 +140,8 @@ export default function BridgePage() {
         setConn({ name: e.name, host })
       })
       .catch(() => setConn(null))
-    // Daily Bread — today's three verses (offline-cached via payloadFetch) + the
-    // reading streak (cache-first, so the flame paints instantly).
-    import('@/lib/works')
-      .then(async ({ getDailyBread, getDailyBreadProgress }) => {
-        const r = await getDailyBread()
-        setBread(r.bread)
-        const p = await getDailyBreadProgress().catch(() => null)
-        if (p) setBreadProgress(p)
-      })
-      .catch(() => setBread(null))
+    // Daily Bread now surfaces as a link CARD in the CardStage (the `links` feed),
+    // not a bespoke home widget — one focal surface, many card producers.
   }, [])
 
   // Tap the delta → haptic buzz. Proves the native bridge is live (no-ops on web).
@@ -172,7 +158,7 @@ export default function BridgePage() {
 
   // Still resolving the saved token (authed === null): render a calm neutral
   // screen — just the mark — so a signed-out user doesn't see the full authed
-  // bridge (GuardianDelta, nav, ACCOUNT) flash for a beat before it collapses to
+  // bridge (Card Stage, nav, ACCOUNT) flash for a beat before it collapses to
   // the sign-in screen.
   if (authed === null) {
     return (
@@ -286,10 +272,11 @@ export default function BridgePage() {
       {/* Safe-area-aware top chrome: LCARS bars below the tray + current-portal readout. */}
       <PortalRibbon />
 
-      {/* The delta is now the voice-first Guardian Angel: tap → speak → your
-          angel answers aloud → last message shows beneath. Falls back to a
-          haptic-only pulse when voice is toggled off or the mic is absent. */}
-      <GuardianDelta />
+      {/* The Card Stage — the breathing Delta as a prioritized card surface (the
+          Primer). Idle → the Delta breathes and is your voice line to Nimue; feeds
+          (Daily Bread, Resume, latest image, Leo's spoken replies) materialize as
+          swipeable cards in the same focal slot. */}
+      <CardStage />
 
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1
@@ -366,47 +353,6 @@ export default function BridgePage() {
 
       {/* Language chooser — sets the read-aloud voice language (translation later). */}
       <LanguageChooser />
-
-      {/* Daily Bread — the first instance of the reusable HomeReaderWidget: the
-          3-verses-a-day journey through the canon, with a Primer-style feminine
-          native read-aloud, minimizable + fixed-scroll. Renders nothing until
-          bread loads, so the bridge is unchanged when offline with a cold cache.
-          Any other Work's sequential slice can drive the same widget by mapping
-          its units to `lines`. */}
-      {bread && bread.verses?.length > 0 && (
-        <HomeReaderWidget
-          id="daily-bread"
-          eyebrow={`✦ DAILY BREAD · ${bread.ref.toUpperCase()}`}
-          feminine
-          badge={breadProgress && breadProgress.streak > 0 ? `🔥 ${breadProgress.streak}` : undefined}
-          badgeTitle={
-            breadProgress
-              ? `${breadProgress.streak}-day reading streak · longest ${breadProgress.longestStreak} · ${breadProgress.totalDaysRead} days read`
-              : undefined
-          }
-          readAloudText={bread.verses.map((v) => v.t).join(' ')}
-          href={`/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`}
-          footer={`DAY ${bread.dayNumber} · ${bread.progress.percent}% THROUGH THE CANON · READ THE CHAPTER ▸`}
-          lines={bread.verses.map((v) => ({ key: `${v.pageOrder}:${v.v}`, sup: v.v, text: v.t }))}
-          onListened={() => {
-            const soul = bread.soul
-            const chapterIdx = bread.page?.order ?? bread.dayNumber
-            import('@/lib/workProgress').then(({ setWorkPosition }) =>
-              setWorkPosition(soul, { chapterIdx, segIdx: 0, percent: bread.progress.percent / 100 }),
-            )
-            // Listening through today's bread counts as read → advance the streak.
-            import('@/lib/works')
-              .then(({ recordDailyBreadRead }) => recordDailyBreadRead(bread.dayNumber))
-              .then((p) => p && setBreadProgress(p))
-              .catch(() => {})
-          }}
-          onNext={() => {
-            const q = `/works/read?soul=${encodeURIComponent(bread.soul)}${bread.page?.ref ? `&ref=${encodeURIComponent(bread.page.ref)}` : bread.page ? `&page=${bread.page.order}` : ''}`
-            router.push(q)
-          }}
-          nextLabel="CONTINUE ▸"
-        />
-      )}
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(88vw, 460px)' }}>
         {lastChannel && !lastChannel.includes('reserved=1') && (
