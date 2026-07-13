@@ -19,16 +19,14 @@ export function PortalRibbon({ backHref }: { backHref?: string }) {
   const [name, setName] = useState<string>('')
   const [host, setHost] = useState<string>('')
 
-  // Home button: jump straight to the chosen home portal (Discord "home"). If no
-  // home is set yet, fall back to the portal chooser.
+  // Home button: switch to your chosen home portal (if one is set), then land on
+  // HOME — the Card Stage / Primer surface (`/`), NOT the portal's raw spaces
+  // list. "A link back to Nimue is always Home" (Ken 260713); the ⌂ was wrongly
+  // dropping you at the same portal's /spaces.
   function goHome() {
     const fav = getFavoritePortal()
-    if (fav) {
-      setCurrentEnterprise(fav)
-      router.push('/spaces')
-    } else {
-      router.push('/portals')
-    }
+    if (fav) setCurrentEnterprise(fav)
+    router.push('/')
   }
 
   useEffect(() => {
