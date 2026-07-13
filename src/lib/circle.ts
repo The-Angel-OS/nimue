@@ -1,0 +1,153 @@
+'use client'
+
+/**
+ * circle.ts — manage the people in a portal: your CIRCLE (your personal guardian
+ * portal's family/friends) or an ENDEAVOR (a business/ministry portal's team).
+ * One adaptive model over the SAME membership machinery — the only difference is
+ * whether the current portal is your guardian angel.
+ *
+ * Operates on the current enterprise's MAIN space (the community space every
+ * portal has). All server-side gates already exist in Core (space-ops/invite,
+ * space-ops/members/*, space-memberships read); this is the thin client.
+ */
+import { apiFetch, getCurrentEnterprise } from './payload-client'
+
+export type CircleKind = 'circle' | 'endeavor'
+
+export interface CircleMember {
+  membershipId: string
+  userId?: string
+  name: string
+  email: string
+  role: string
+  status: string
+  pending: boolean
+}
+
+export interface CircleInfo {
+  spaceId: string
+  spaceName: string
+  kind: CircleKind
+  /** active people in the portal. */
+  members: CircleMember[]
+  /** outstanding invites (status: 'pending'). */
+  pending: CircleMember[]
+  /** whether the signed-in user can invite/remove (space admin/mod). */
+  canManage: boolean
+}
+
+/** The current portal's main/community space — where its people live. */
+async function resolveMainSpace(): Promise<{ id: string; name: string } | null> {
+  const { tenantId } = getCurrentEnterprise()
+  const scope = tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : ''
+  try {
+    const res = await apiFetch(`/api/spaces?where[isMain][equals]=true${scope}&limit=1&depth=0`)
+    const j = (await res.json().catch(() => ({}))) as { docs?: Array<{ id: string | number; name?: string }> }
+    const s = j?.docs?.[0]
+    return s ? { id: String(s.id), name: s.name || 'Community' } : null
+  } catch {
+    return null
+  }
+}
+
+/** Is the current portal the user's guardian angel (→ "Circle") vs an endeavor? */
+async function isGuardianPortal(): Promise<boolean> {
+  try {
+    const { listMyPortals } = await import('./portals')
+    const cur = getCurrentEnterprise().baseUrl
+    const portals = await listMyPortals()
+    return Boolean(portals.find((p) => p.baseUrl === cur)?.isGuardianAngel)
+  } catch {
+    return false
+  }
+}
+
+/** Everything the panel needs in one call: people, pending invites, can-manage, kind. */
+export async function getCircle(): Promise<CircleInfo | null> {
+  const space = await resolveMainSpace()
+  if (!space) return null
+  const guardian = await isGuardianPortal()
+
+  let docs: Array<Record<string, unknown>> = []
+  try {
+    const res = await apiFetch(`/api/space-memberships?where[space][equals]=${encodeURIComponent(space.id)}&limit=200&depth=1`)
+    const j = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
+    docs = j?.docs ?? []
+  } catch {
+    /* leave empty */
+  }
+
+  const members: CircleMember[] = []
+  const pending: CircleMember[] = []
+  let canManage = false
+  const meId = await currentUserId()
+
+  for (const d of docs) {
+    const status = String(d.status ?? '')
+    if (status === 'left') continue
+    const u = typeof d.user === 'object' && d.user ? (d.user as Record<string, unknown>) : null
+    const invite = (d.invitationDetails as { invitationEmail?: string } | undefined)?.invitationEmail
+    const role = String(d.role ?? 'member')
+    const m: CircleMember = {
+      membershipId: String(d.id),
+      userId: u ? String(u.id) : undefined,
+      name: u ? String(u.name || u.email || 'Member') : invite || 'Invited',
+      email: u ? String(u.email || '') : invite || '',
+      role,
+      status,
+      pending: status === 'pending',
+    }
+    // The viewer can manage if they're an active admin/mod of this space.
+    if (m.userId && meId && m.userId === meId && status === 'active' && (role === 'space_admin' || role === 'moderator')) {
+      canManage = true
+    }
+    if (m.pending) pending.push(m)
+    else members.push(m)
+  }
+
+  // Sort: admins first, then alpha.
+  const rank = (r: string) => (r === 'space_admin' ? 0 : r === 'moderator' ? 1 : 2)
+  members.sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name))
+
+  return { spaceId: space.id, spaceName: space.name, kind: guardian ? 'circle' : 'endeavor', members, pending, canManage }
+}
+
+async function currentUserId(): Promise<string> {
+  try {
+    const { getMe } = await import('./auth')
+    const me = await getMe().catch(() => null)
+    return me?.id != null ? String(me.id) : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Send an email invite into the portal (creates a pending membership + emails). */
+export async function inviteToCircle(spaceId: string, email: string, role = 'member'): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch('/api/space-ops/invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spaceId, email: email.trim(), role }),
+    })
+    const j = (await res.json().catch(() => ({}))) as { error?: string }
+    return { ok: res.ok, error: res.ok ? undefined : j?.error || `Invite failed (${res.status})` }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Invite failed' }
+  }
+}
+
+/** Remove a member (soft-delete → status 'left'). */
+export async function removeCircleMember(membershipId: string, spaceId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch('/api/space-ops/members/remove', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ membershipId, spaceId }),
+    })
+    const j = (await res.json().catch(() => ({}))) as { error?: string }
+    return { ok: res.ok, error: res.ok ? undefined : j?.error || `Remove failed (${res.status})` }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Remove failed' }
+  }
+}

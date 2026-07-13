@@ -438,6 +438,25 @@ export default function BridgePage() {
           MY PORTALS
         </Link>
         <Link
+          href="/circle"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '0.7rem 1.2rem',
+            borderRadius: '0 999px 999px 0',
+            background: 'var(--lcars-green)',
+            color: '#0a0a14',
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            letterSpacing: '0.18em',
+            textDecoration: 'none',
+          }}
+        >
+          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
+          CIRCLE &amp; TEAM
+        </Link>
+        <Link
           href="/works"
           style={{
             display: 'flex',
