@@ -95,15 +95,20 @@ function rank(a: Card, b: Card): number {
 export interface CardStageApi {
   /** the card currently in the focal slot (null → idle, Delta breathes). */
   current: Card | null
-  /** every card, ranked — current first. */
+  /** VISIBLE cards (not dismissed), ranked — current first. */
   cards: Card[]
   /** index of `current` within `cards` (for the stack dots). */
   index: number
-  /** swipe to the next / previous queued card. */
+  /** move to the next / previous visible card. */
   next: () => void
   prev: () => void
-  /** dismiss a card (runs its `dismiss` action if present), then advance. */
+  /** dismiss a card (runs its `dismiss` action). It's HIDDEN, not destroyed —
+   *  resurface() brings it back, and a fresh emit of the same id un-hides it. */
   dismiss: (id: string) => void
+  /** bring every dismissed card back into the queue (the "show cleared" action). */
+  resurface: () => void
+  /** how many cards are currently dismissed (drives the resurface affordance). */
+  dismissedCount: number
   /** imperative push — the delta's voice loop emits Leo replies through this. */
   emit: (card: Card) => void
 }
@@ -122,12 +127,21 @@ export function useCardStage(feeds: CardFeed[]): CardStageApi {
   const [viewId, setViewId] = useState<string | null>(null)
   const viewRef = useRef<string | null>(null)
   viewRef.current = viewId
+  // Dismissed = HIDDEN, not deleted — so a card can be resurfaced (Ken: "couldn't
+  // figure a way to resurface it"). Cleared when the card is re-emitted or on resurface().
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set())
 
   const upsert = useCallback((card: Card) => {
     setCards((prev) => {
       const without = prev.filter((c) => c.id !== card.id)
-      const nextCards = [...without, card].sort(rank)
-      return nextCards
+      return [...without, card].sort(rank)
+    })
+    // A fresh emit of a dismissed card un-hides it (e.g. a newer DM message).
+    setDismissedIds((prev) => {
+      if (!prev.has(card.id)) return prev
+      const n = new Set(prev)
+      n.delete(card.id)
+      return n
     })
   }, [])
 
@@ -155,53 +169,54 @@ export function useCardStage(feeds: CardFeed[]): CardStageApi {
     return () => clearInterval(t)
   }, [cards])
 
-  const ranked = cards // already sorted on upsert
-  // The focal card: the one the user swiped to (if still present), else the top.
-  const viewIdx = viewId ? ranked.findIndex((c) => c.id === viewId) : -1
-  const index = viewIdx >= 0 ? viewIdx : ranked.length ? 0 : -1
-  const current = index >= 0 ? ranked[index] : null
+  // VISIBLE = ranked, minus dismissed. The focal card is the one the user swiped
+  // to (if still visible), else the top-ranked visible card.
+  const visible = cards.filter((c) => !dismissedIds.has(c.id)) // cards is already sorted
+  const viewIdx = viewId ? visible.findIndex((c) => c.id === viewId) : -1
+  const index = viewIdx >= 0 ? viewIdx : visible.length ? 0 : -1
+  const current = index >= 0 ? visible[index] : null
 
-  const next = useCallback(() => {
-    setCards((prev) => {
-      const list = [...prev].sort(rank)
-      if (!list.length) return prev
-      const cur = viewRef.current ? list.findIndex((c) => c.id === viewRef.current) : 0
-      const ni = Math.min((cur < 0 ? 0 : cur) + 1, list.length - 1)
-      setViewId(list[ni].id)
-      return prev
-    })
+  // Move within the VISIBLE list. Refs so the callbacks stay stable.
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
+  const step = useCallback((dir: 1 | -1) => {
+    const list = visibleRef.current
+    if (!list.length) return
+    const cur = viewRef.current ? list.findIndex((c) => c.id === viewRef.current) : 0
+    const at = cur < 0 ? 0 : cur
+    const to = Math.min(Math.max(at + dir, 0), list.length - 1)
+    setViewId(list[to].id)
   }, [])
+  const next = useCallback(() => step(1), [step])
+  const prev = useCallback(() => step(-1), [step])
 
-  const prev = useCallback(() => {
-    setCards((p) => {
-      const list = [...p].sort(rank)
-      if (!list.length) return p
-      const cur = viewRef.current ? list.findIndex((c) => c.id === viewRef.current) : 0
-      const pi = Math.max((cur < 0 ? 0 : cur) - 1, 0)
-      setViewId(list[pi].id)
-      return p
-    })
-  }, [])
-
+  const cardsRef = useRef(cards)
+  cardsRef.current = cards
   const dismiss = useCallback((id: string) => {
-    setCards((prev) => {
-      const card = prev.find((c) => c.id === id)
-      const act = card?.actions.find((a) => a.kind === 'dismiss')
-      if (act) {
-        try {
-          void act.run()
-        } catch {
-          /* best-effort */
-        }
+    const card = cardsRef.current.find((c) => c.id === id)
+    const act = card?.actions.find((a) => a.kind === 'dismiss')
+    if (act) {
+      try {
+        void act.run()
+      } catch {
+        /* best-effort */
       }
-      const remaining = prev.filter((c) => c.id !== id).sort(rank)
-      // If we dismissed the card being viewed, fall back to the top rank.
-      if (viewRef.current === id) setViewId(remaining[0]?.id ?? null)
-      return remaining
-    })
+    }
+    setDismissedIds((prev) => new Set(prev).add(id))
+    if (viewRef.current === id) {
+      const remaining = visibleRef.current.filter((c) => c.id !== id)
+      setViewId(remaining[0]?.id ?? null)
+    }
+  }, [])
+
+  const resurface = useCallback(() => {
+    setDismissedIds(new Set())
+    setViewId(null) // jump back to the top-ranked card
   }, [])
 
   const emit = useCallback((card: Card) => upsert(card), [upsert])
 
-  return { current, cards: ranked, index, next, prev, dismiss, emit }
+  const dismissedCount = cards.filter((c) => dismissedIds.has(c.id)).length
+
+  return { current, cards: visible, index, next, prev, dismiss, resurface, dismissedCount, emit }
 }

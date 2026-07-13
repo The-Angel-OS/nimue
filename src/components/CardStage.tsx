@@ -211,6 +211,8 @@ export function CardStage() {
             count={count}
             index={stage.index}
             onDismiss={() => stage.dismiss(current.id)}
+            onPrev={stage.prev}
+            onNext={stage.next}
             onTouchStart={onTouchStart}
             onTouchEnd={(e) => onTouchEnd(e, current)}
             onOpenDetail={() => current.detailHref && nav(current.detailHref)}
@@ -266,6 +268,22 @@ export function CardStage() {
         </div>
       )}
 
+      {/* Resurface — a dismissed card isn't gone; bring cleared cards back. Shows
+          whenever anything is dismissed, so a card is always recoverable. */}
+      {stage.dismissedCount > 0 && (
+        <button
+          type="button"
+          onClick={stage.resurface}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.3rem 0.75rem', borderRadius: 999,
+            border: '1px solid rgba(153,204,255,0.3)', background: 'transparent', color: 'var(--lcars-blue)',
+            fontSize: '0.56rem', fontWeight: 700, letterSpacing: '0.14em', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+          }}
+        >
+          ⟲ SHOW {stage.dismissedCount} CLEARED CARD{stage.dismissedCount === 1 ? '' : 'S'}
+        </button>
+      )}
+
       {/* Controls: AUTO + voice/haptic (only meaningful when the mic exists). */}
       {dictationSupported && (
         <div style={{ display: 'flex', gap: 8 }}>
@@ -288,6 +306,8 @@ function CardView({
   count,
   index,
   onDismiss,
+  onPrev,
+  onNext,
   onTouchStart,
   onTouchEnd,
   onOpenDetail,
@@ -297,6 +317,8 @@ function CardView({
   count: number
   index: number
   onDismiss: () => void
+  onPrev: () => void
+  onNext: () => void
   onTouchStart: (e: React.TouchEvent) => void
   onTouchEnd: (e: React.TouchEvent) => void
   onOpenDetail: () => void
@@ -371,16 +393,56 @@ function CardView({
         </div>
       </div>
 
-      {/* stack dots — how deep the queue is; the lit one is the current card. */}
+      {/* Navigation — discreet ‹ › flanking the stack dots. Only with a queue. */}
       {count > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6, padding: '0 0 12px' }}>
-          {Array.from({ length: count }).map((_, i) => (
-            <span key={i} style={{ width: i === index ? 16 : 6, height: 6, borderRadius: 999, background: i === index ? accent : 'rgba(255,255,255,0.18)', transition: 'width 200ms ease' }} />
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 0 12px' }}>
+          <button
+            type="button"
+            onClick={onPrev}
+            disabled={index <= 0}
+            aria-label="Previous card"
+            style={navBtn(accent, index <= 0)}
+          >
+            ‹
+          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {Array.from({ length: count }).map((_, i) => (
+              <span key={i} style={{ width: i === index ? 16 : 6, height: 6, borderRadius: 999, background: i === index ? accent : 'rgba(255,255,255,0.18)', transition: 'width 200ms ease' }} />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={index >= count - 1}
+            aria-label="Next card"
+            style={navBtn(accent, index >= count - 1)}
+          >
+            ›
+          </button>
         </div>
       )}
     </div>
   )
+}
+
+function navBtn(accent: string, disabled: boolean): React.CSSProperties {
+  return {
+    width: 26,
+    height: 26,
+    borderRadius: '50%',
+    border: `1px solid ${disabled ? 'rgba(255,255,255,0.12)' : `${accent}66`}`,
+    background: 'transparent',
+    color: disabled ? 'rgba(255,255,255,0.2)' : accent,
+    fontSize: '1rem',
+    lineHeight: 1,
+    fontWeight: 700,
+    cursor: disabled ? 'default' : 'pointer',
+    WebkitTapHighlightColor: 'transparent',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 2,
+  }
 }
 
 function chip(active: boolean, color: string): React.CSSProperties {
