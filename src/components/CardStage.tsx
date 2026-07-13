@@ -180,20 +180,25 @@ export function CardStage() {
   }
 
   // ── Swipe handling for the card queue ────────────────────────────────────────
+  // HORIZONTAL only. Vertical is reserved for SCROLLING the card body (a long
+  // guardian reply). We deliberately do NOT dismiss on a vertical swipe — that
+  // stole the scroll gesture (Ken: "scrolling down makes the card disappear").
+  // Dismiss lives on the ✕ and the Minimize action; nav on ‹ › and h-swipe.
   const touch = useRef<{ x: number; y: number } | null>(null)
   function onTouchStart(e: React.TouchEvent) {
     const t = e.touches[0]
     touch.current = { x: t.clientX, y: t.clientY }
   }
-  function onTouchEnd(e: React.TouchEvent, card: Card) {
+  function onTouchEnd(e: React.TouchEvent, _card: Card) {
     const s = touch.current
     touch.current = null
     if (!s) return
     const t = e.changedTouches[0]
     const dx = t.clientX - s.x
     const dy = t.clientY - s.y
-    if (Math.abs(dy) > 80 && Math.abs(dy) > Math.abs(dx)) return void stage.dismiss(card.id) // swipe away
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+    // A committed HORIZONTAL swipe (dominant x, small y) pages the queue; anything
+    // vertical falls through untouched so the content region scrolls normally.
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
       void haptic()
       if (dx < 0) stage.next()
       else stage.prev()
