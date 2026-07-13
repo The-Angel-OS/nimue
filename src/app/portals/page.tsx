@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { listMyPortals, getFavoritePortal, setFavoritePortal, dioceseOf, hasAdvancedPermissions, type MyPortal } from '@/lib/portals'
-import { isAuthed } from '@/lib/auth'
+import { isAuthed, logout } from '@/lib/auth'
+import { startGoogleLogin } from '@/lib/oauth'
 import { setCurrentEnterprise, getCurrentEnterprise } from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
@@ -32,6 +33,37 @@ export default function PortalsPage() {
   function switchTo(p: MyPortal) {
     setCurrentEnterprise(p)
     router.push('/spaces')
+  }
+
+  const [busy, setBusy] = useState<'' | 'logout' | 'switch'>('')
+
+  // Sign out: clear the Payload token, then send them to the login screen.
+  async function handleLogout() {
+    setBusy('logout')
+    try {
+      await logout()
+    } catch {
+      /* best-effort — token is cleared locally regardless */
+    }
+    router.push('/login')
+  }
+
+  // Switch account: sign out, then start Google with the account chooser forced
+  // (?switch=1) so a different identity can be picked. Reload to re-hydrate as them.
+  async function handleSwitchAccount() {
+    setBusy('switch')
+    try {
+      await logout()
+    } catch {
+      /* ignore */
+    }
+    try {
+      await startGoogleLogin(true)
+      window.location.href = '/portals'
+    } catch {
+      setBusy('')
+      router.push('/login')
+    }
   }
 
   function renderCard(p: MyPortal) {
@@ -126,8 +158,9 @@ export default function PortalsPage() {
     return [...seen.entries()].map(([label, color]) => ({ label, color }))
   }, [sorted])
 
-  // Apply the active filter, then group the result by Enterprise for section
-  // headers ("unified portals by Enterprise").
+  // Apply the active filter, then group into "Your guardian angel" (personal) vs
+  // "Endeavors" (businesses) — the primary distinction. The per-card badge still
+  // shows which Enterprise/diocese each portal lives on.
   const groups = React.useMemo(() => {
     if (!sorted) return [] as { label: string; color: string; portals: MyPortal[] }[]
     const visible = sorted.filter((p) => {
@@ -135,17 +168,18 @@ export default function PortalsPage() {
       if (filter === 'fav') return p.baseUrl === favUrl
       return dioceseOf(p.baseUrl).label === filter
     })
-    const byLabel = new Map<string, { label: string; color: string; portals: MyPortal[] }>()
-    for (const p of visible) {
-      const d = dioceseOf(p.baseUrl)
-      let g = byLabel.get(d.label)
-      if (!g) {
-        g = { label: d.label, color: d.color, portals: [] }
-        byLabel.set(d.label, g)
-      }
-      g.portals.push(p)
-    }
-    return [...byLabel.values()]
+    const guardians = visible.filter((p) => p.isGuardianAngel)
+    const endeavors = visible.filter((p) => !p.isGuardianAngel)
+    const out: { label: string; color: string; portals: MyPortal[] }[] = []
+    if (guardians.length)
+      out.push({
+        label: guardians.length === 1 ? 'YOUR GUARDIAN ANGEL' : 'GUARDIAN ANGELS',
+        color: 'var(--lcars-amber)',
+        portals: guardians,
+      })
+    if (endeavors.length)
+      out.push({ label: 'ENDEAVORS', color: 'var(--lcars-green)', portals: endeavors })
+    return out
   }, [sorted, filter, favUrl])
 
   return (
@@ -159,6 +193,26 @@ export default function PortalsPage() {
         <p style={{ marginTop: 4, fontSize: '0.6rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
           {portals == null ? 'Loading memberships…' : `${portals.length} portal${portals.length === 1 ? '' : 's'} · ⭐ = home · roam without re-login`}
         </p>
+        {authed && (
+          <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              onClick={handleSwitchAccount}
+              disabled={busy !== ''}
+              style={{ padding: '0.35rem 0.8rem', borderRadius: 999, fontSize: '0.6rem', letterSpacing: '0.12em', fontWeight: 700, cursor: 'pointer', color: 'var(--lcars-blue)', background: 'transparent', border: '1px solid rgba(153,204,255,0.4)', WebkitTapHighlightColor: 'transparent' }}
+            >
+              {busy === 'switch' ? '⟳ SWITCHING…' : '⇄ SWITCH ACCOUNT'}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={busy !== ''}
+              style={{ padding: '0.35rem 0.8rem', borderRadius: 999, fontSize: '0.6rem', letterSpacing: '0.12em', fontWeight: 700, cursor: 'pointer', color: 'var(--lcars-text-muted)', background: 'transparent', border: '1px solid rgba(153,204,255,0.2)', WebkitTapHighlightColor: 'transparent' }}
+            >
+              {busy === 'logout' ? '⟳ …' : '⏻ LOG OUT'}
+            </button>
+          </div>
+        )}
       </header>
 
       {!authed ? (

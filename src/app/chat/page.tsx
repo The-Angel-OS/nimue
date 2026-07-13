@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { loadChannelHistory, sendChannelMessage, listChannels, type ChannelMsg, type Channel } from '@/lib/channels'
+import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
 import { uploadMedia, pickPhotos } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
@@ -72,6 +72,7 @@ function ChatInner() {
   const [reported, setReported] = useState<Set<string | number>>(new Set())
   const [switcher, setSwitcher] = useState(false)
   const [channels, setChannels] = useState<Channel[] | null>(null)
+  const [dms, setDms] = useState<Channel[] | null>(null)
   const meRef = useRef<string | undefined>(undefined)
   const router = useRouter()
 
@@ -128,11 +129,15 @@ function ChatInner() {
     wake()
   }, { spaceId })
 
-  // Lazy-load the space's channels the first time the switcher opens.
+  // Lazy-load the space's channels AND DMs the first time the switcher opens, so
+  // you can hop to either without backing out to Portals.
   function openSwitcher() {
     setSwitcher(true)
     if (channels == null && spaceId) {
       listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
+    }
+    if (dms == null && spaceId) {
+      listDirectMessages(spaceId).then(setDms).catch(() => setDms([]))
     }
   }
 
@@ -760,6 +765,46 @@ function ChatInner() {
                     </button>
                   )
                 })
+              )}
+
+              {/* Direct messages — LEO + any person DMs in this space, reachable
+                  without backing out to Portals. */}
+              {dms && dms.length > 0 && (
+                <>
+                  <div style={{ padding: '0.6rem 0.5rem 0.35rem', fontSize: '0.55rem', letterSpacing: '0.18em', color: 'var(--lcars-lavender)' }}>
+                    DIRECT MESSAGES
+                  </div>
+                  {dms.map((c) => {
+                    const active = c.slug === channelSlug
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => switchTo(c)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '0.85rem 0.9rem',
+                          marginBottom: 2,
+                          borderRadius: 12,
+                          border: 'none',
+                          background: active ? 'rgba(68,136,204,0.18)' : 'transparent',
+                          color: active ? 'var(--lcars-blue)' : '#e8ecff',
+                          fontSize: '0.95rem',
+                          fontWeight: active ? 700 : 500,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span style={{ fontSize: '1rem', color: active ? 'var(--lcars-blue)' : 'var(--lcars-text-muted)' }}>✉</span>
+                        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+                        {active && <span style={{ fontSize: '0.7rem', color: 'var(--lcars-blue)' }}>●</span>}
+                      </button>
+                    )
+                  })}
+                </>
               )}
             </div>
           </div>

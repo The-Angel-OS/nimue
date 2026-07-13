@@ -48,6 +48,20 @@ export async function listChannels(spaceId: string): Promise<Channel[]> {
   return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
 }
 
+/**
+ * DM channels in a space — LEO and any person-to-person DMs. The in-space switcher
+ * lists these alongside the regular channels so you can jump to a DM without backing
+ * out to Portals. (Previously only LEO was reachable; this surfaces every DM.)
+ */
+export async function listDirectMessages(spaceId: string): Promise<Channel[]> {
+  const r = await payloadFetch<{ docs: any[] }>(
+    `/api/channels?where[space][equals]=${encodeURIComponent(spaceId)}&where[type][equals]=dm&sort=name&limit=50`,
+    { cacheMode: 'cache-first' },
+  )
+  const docs = (r.data as any)?.docs ?? []
+  return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type }))
+}
+
 export async function loadChannelHistory(
   spaceId: string,
   channelSlug: string,

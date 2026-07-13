@@ -38,7 +38,11 @@ function extractToken(url: string): string | null {
  * Start a native OAuth flow. Resolves with the JWT once the deep link returns,
  * or rejects on cancel/timeout. Caller persists nothing — we store the token.
  */
-export function startOAuth(provider: OAuthProvider, timeoutMs = 180_000): Promise<string> {
+export function startOAuth(
+  provider: OAuthProvider,
+  timeoutMs = 180_000,
+  switchAccount = false,
+): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let handle: { remove: () => void } | null = null
@@ -71,7 +75,10 @@ export function startOAuth(provider: OAuthProvider, timeoutMs = 180_000): Promis
       // If the deep link already fired before the listener attached, this is a no-op.
     })
 
-    Browser.open({ url: serverUrl(`/api/auth/${provider}?native=1`) }).catch((e) => {
+    // switch=1 forces Google's account chooser so the user can pick a DIFFERENT
+    // account (our logout clears only the Payload token, not Google's own session).
+    const authPath = `/api/auth/${provider}?native=1${switchAccount ? '&switch=1' : ''}`
+    Browser.open({ url: serverUrl(authPath) }).catch((e) => {
       cleanup()
       reject(e instanceof Error ? e : new Error(String(e)))
     })
@@ -85,4 +92,5 @@ export function startOAuth(provider: OAuthProvider, timeoutMs = 180_000): Promis
   })
 }
 
-export const startGoogleLogin = () => startOAuth('google')
+export const startGoogleLogin = (switchAccount = false) =>
+  startOAuth('google', 180_000, switchAccount)
