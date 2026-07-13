@@ -66,14 +66,37 @@ export async function listDirectMessages(spaceId: string): Promise<Channel[]> {
 }
 
 /**
- * Portal-wide channels + DMs — aggregate every space the signed-in member belongs
- * to (the enterprise's spaces), so the quick-switcher shows the FULL picture no
- * matter which channel you're currently sitting in. This is the interim of "fold
- * DM into the AI Bus": the Leo/Nimue guardian DM lives in the DM space, so from a
- * community channel you couldn't see it (and from the DM space you couldn't see
- * the community channels). Aggregating dissolves that wall — channels first, then
- * DMs, across all spaces. Each channel carries its spaceId so switching hops the
- * space too. De-duped by (spaceId, slug).
+ * The signed-in user's DMs — GLOBAL by channel membership, not scoped to any
+ * space (channel-model fold: DMs live on the AI Bus post-fold, the legacy DM
+ * space pre-fold; either way they're the USER's). Core's Channels.read grants a
+ * DM to its members even when the space itself is invisible, so this works
+ * without any space membership. Each row carries its spaceId for message routing.
+ */
+export async function listMyDms(): Promise<Channel[]> {
+  const { getMe } = await import('./auth')
+  const me = await getMe().catch(() => null)
+  if (!me?.id) return []
+  const { tenantId } = getCurrentEnterprise()
+  const q =
+    `/api/channels?where[type][equals]=dm&where[members][in]=${encodeURIComponent(String(me.id))}` +
+    (tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : '') +
+    `&sort=-updatedAt&limit=50`
+  const r = await payloadFetch<{ docs: any[] }>(q, { cacheMode: 'cache-first' })
+  const docs = (r.data as any)?.docs ?? []
+  return docs.map((d: any) => ({
+    id: String(d.id),
+    slug: String(d.slug),
+    name: d.name || d.slug,
+    type: d.type,
+    spaceId: d.space != null ? String(typeof d.space === 'object' ? d.space?.id : d.space) : undefined,
+  }))
+}
+
+/**
+ * Portal-wide channels + DMs for the quick-switcher: channels aggregated across
+ * every space the member can see, DMs fetched ONCE globally by membership (the
+ * fold model — a DM belongs to the user, wherever it lives). Each entry carries
+ * its spaceId so switching hops the space too. De-duped by (spaceId, slug).
  */
 export async function listPortalChannelsAndDms(): Promise<{ channels: Channel[]; dms: Channel[] }> {
   let spaceIds: string[] = []
@@ -83,17 +106,11 @@ export async function listPortalChannelsAndDms(): Promise<{ channels: Channel[];
   } catch {
     /* offline / denied — caller falls back to the current space */
   }
-  if (!spaceIds.length) return { channels: [], dms: [] }
 
-  const results = await Promise.all(
-    spaceIds.map(async (sid) => {
-      const [chs, dms] = await Promise.all([
-        listChannels(sid).catch(() => [] as Channel[]),
-        listDirectMessages(sid).catch(() => [] as Channel[]),
-      ])
-      return { chs, dms }
-    }),
-  )
+  const [chansBySpace, globalDms] = await Promise.all([
+    Promise.all(spaceIds.map((sid) => listChannels(sid).catch(() => [] as Channel[]))),
+    listMyDms().catch(() => [] as Channel[]),
+  ])
 
   const dedupe = (arr: Channel[]) => {
     const seen = new Set<string>()
@@ -103,8 +120,8 @@ export async function listPortalChannelsAndDms(): Promise<{ channels: Channel[];
     })
   }
   return {
-    channels: dedupe(results.flatMap((r) => r.chs)),
-    dms: dedupe(results.flatMap((r) => r.dms)),
+    channels: dedupe(chansBySpace.flat()),
+    dms: dedupe(globalDms),
   }
 }
 
