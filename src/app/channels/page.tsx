@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { listChannels, createChannel, createSpaceInvite, type Channel } from '@/lib/channels'
+import { listChannels, listMyDms, createChannel, createSpaceInvite, type Channel } from '@/lib/channels'
 import { apiFetch } from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
@@ -54,6 +54,10 @@ function ChannelsInner() {
   const spaceId = sp.get('space') || ''
   const spaceName = sp.get('name') || 'Space'
   const [channels, setChannels] = useState<Channel[] | null>(null)
+  // Your DMs — guardian (Nimue/Leo) + human — surfaced on the AI Bus view too, so
+  // every channel is visible/navigable even when it's a DM (membership-scoped, so
+  // only YOUR own). Cross-space by membership, so your guardian follows you here.
+  const [dms, setDms] = useState<Channel[] | null>(null)
 
   // Create-channel + invite panels.
   const [panel, setPanel] = useState<'none' | 'create' | 'invite'>('none')
@@ -84,6 +88,7 @@ function ChannelsInner() {
       return
     }
     listChannels(spaceId).then(setChannels).catch(() => setChannels([]))
+    listMyDms().then(setDms).catch(() => setDms([]))
   }, [spaceId])
 
   async function submitChannel() {
@@ -220,6 +225,46 @@ function ChannelsInner() {
         </div>
       )}
 
+      {/* Direct & Guardian — your DMs (Nimue/Leo guardian threads + human DMs)
+          surfaced right here on the AI Bus, distinguished from # channels. */}
+      {dms && dms.length > 0 && (
+        <section style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: '0.58rem', letterSpacing: '0.18em', fontWeight: 700, color: 'var(--lcars-amber)', margin: '0 2px 8px' }}>
+            DIRECT &amp; GUARDIAN
+          </div>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {dms.map((d) => {
+              const isNimue = /-nimue$/i.test(d.slug)
+              const isLeo = /-leo$/i.test(d.slug)
+              const guardian = isNimue || isLeo
+              const label = isNimue ? 'Nimue' : isLeo ? 'Leo' : d.name
+              const accent = guardian ? 'var(--lcars-amber)' : 'var(--lcars-lavender)'
+              const dmSpace = d.spaceId || spaceId
+              return (
+                <Link
+                  key={d.id}
+                  href={`/chat?space=${encodeURIComponent(dmSpace)}&channel=${encodeURIComponent(d.slug)}&name=${encodeURIComponent(label)}&space_name=${encodeURIComponent('Direct Messages')}${guardian ? '&reserved=1' : ''}`}
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, borderRadius: 12, background: 'rgba(17,17,34,0.55)', border: `1px solid ${accent}22`, overflow: 'hidden', textDecoration: 'none', color: 'inherit' }}
+                >
+                  <div style={{ width: 8, alignSelf: 'stretch', background: accent }} />
+                  <div style={{ padding: '0.85rem 0.75rem 0.85rem 0', flex: 1 }}>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#e8ecff' }}>{guardian ? '✦' : '✉'} {label}</div>
+                    <div style={{ marginTop: 2, fontSize: '0.58rem', letterSpacing: '0.1em', color: 'var(--lcars-blue-deep)' }}>
+                      {guardian ? 'guardian thread' : 'direct message'}
+                    </div>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {channels != null && channels.length > 0 && (
+        <div style={{ fontSize: '0.58rem', letterSpacing: '0.18em', fontWeight: 700, color: 'var(--lcars-blue)', margin: '0 2px 8px' }}>
+          CHANNELS
+        </div>
+      )}
       {channels == null ? (
         <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)' }}>⟳ LOADING…</p>
       ) : channels.length === 0 ? (
