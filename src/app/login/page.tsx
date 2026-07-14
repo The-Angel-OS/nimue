@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { login, getMe, hydrateToken, ensureGuardianAngel, logout, type AuthUser } from '@/lib/auth'
+import { login, getMe, hydrateToken, ensureGuardianAngel, logout, requestOtp, verifyOtp, type AuthUser } from '@/lib/auth'
 import { startGoogleLogin } from '@/lib/oauth'
 import { getCurrentEnterprise } from '@/lib/payload-client'
 
@@ -28,11 +28,45 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 }
 
+const errStyle: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--lcars-red)' }
+const linkBtnStyle: React.CSSProperties = {
+  flex: 1,
+  padding: '0.55rem',
+  borderRadius: 999,
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--lcars-blue)',
+  fontSize: '0.62rem',
+  letterSpacing: '0.06em',
+  fontFamily: 'inherit',
+  cursor: 'pointer',
+  WebkitTapHighlightColor: 'transparent',
+}
+function primaryBtnStyle(disabled: boolean): React.CSSProperties {
+  return {
+    padding: '0.85rem',
+    borderRadius: '0 999px 999px 0',
+    border: 'none',
+    background: disabled ? 'rgba(245,166,35,0.4)' : 'var(--lcars-amber)',
+    color: '#0a0a14',
+    fontWeight: 700,
+    fontSize: '0.74rem',
+    letterSpacing: '0.2em',
+    cursor: disabled ? 'wait' : 'pointer',
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [entName, setEntName] = useState('—')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  // Auth mode: 'otp' (passwordless, the default) or 'password'. OTP has two stages.
+  const [mode, setMode] = useState<'otp' | 'password'>('otp')
+  const [otpStage, setOtpStage] = useState<'email' | 'code'>('email')
+  const [code, setCode] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const [devHint, setDevHint] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [acct, setAcct] = useState<'' | 'switch' | 'logout'>('')
   const [err, setErr] = useState<string | null>(null)
@@ -68,6 +102,41 @@ export default function LoginPage() {
       router.push(next)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Login failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ── Passwordless OTP ──────────────────────────────────────────────────────
+  async function onRequestCode(e?: React.FormEvent) {
+    e?.preventDefault()
+    setBusy(true)
+    setErr(null)
+    setDevHint(null)
+    try {
+      const r = await requestOtp(email.trim())
+      if (!r.ok) throw new Error(r.error || "Couldn't send a code")
+      setSentTo(email.trim())
+      setOtpStage('code')
+      if (r.devCode) setDevHint(`Dev: your code is ${r.devCode}`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't send a code")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onVerifyCode(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setErr(null)
+    try {
+      const user = await verifyOtp(sentTo, code.trim())
+      setMe(user)
+      await ensureGuardianAngel().catch(() => null)
+      router.push(next)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Sign-in failed')
     } finally {
       setBusy(false)
     }
@@ -124,6 +193,26 @@ export default function LoginPage() {
     setAcct('')
   }
 
+  const orDivider = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0.25rem 0' }}>
+      <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
+      <span style={{ fontSize: '0.55rem', letterSpacing: '0.2em', color: 'var(--lcars-text-muted)' }}>OR</span>
+      <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
+    </div>
+  )
+
+  const googleButton = (
+    <button
+      type="button"
+      onClick={onGoogle}
+      disabled={busy}
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0.8rem', borderRadius: 999, border: '1px solid rgba(153,204,255,0.3)', background: 'rgba(17,17,34,0.6)', color: '#e8ecff', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', cursor: busy ? 'wait' : 'pointer' }}
+    >
+      <span style={{ fontSize: '0.95rem' }} aria-hidden>G</span>
+      CONTINUE WITH GOOGLE
+    </button>
+  )
+
   return (
     <main style={{ minHeight: '100dvh', padding: '2.5rem 1.1rem 2rem', display: 'flex', flexDirection: 'column' }}>
       {railTop}
@@ -174,57 +263,67 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
+      ) : mode === 'otp' ? (
+        otpStage === 'email' ? (
+          <form onSubmit={onRequestCode} style={{ display: 'grid', gap: 12 }}>
+            <p style={{ fontSize: '0.68rem', color: 'var(--lcars-text-muted)', letterSpacing: '0.04em' }}>
+              Enter your email and we&rsquo;ll send you a one-time code — no password needed.
+            </p>
+            <input style={inputStyle} type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            {err && <div style={errStyle}>{err}</div>}
+            <button type="submit" disabled={busy} style={primaryBtnStyle(busy)}>
+              {busy ? 'SENDING…' : 'EMAIL ME A CODE ▸'}
+            </button>
+            {orDivider}
+            {googleButton}
+            <button type="button" onClick={() => { setMode('password'); setErr(null) }} style={{ ...linkBtnStyle, color: 'var(--lcars-text-muted)' }}>
+              Use a password instead
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={onVerifyCode} style={{ display: 'grid', gap: 12 }}>
+            <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text-muted)' }}>
+              Code sent to <span style={{ color: 'var(--lcars-amber)' }}>{sentTo}</span>. Check your email.
+            </p>
+            <input
+              style={{ ...inputStyle, letterSpacing: '0.4em', textAlign: 'center', fontSize: '1.3rem' }}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              required
+              autoFocus
+            />
+            {devHint && <div style={{ fontSize: '0.68rem', color: 'var(--lcars-green)' }}>{devHint}</div>}
+            {err && <div style={errStyle}>{err}</div>}
+            <button type="submit" disabled={busy || code.length < 6} style={primaryBtnStyle(busy || code.length < 6)}>
+              {busy ? 'VERIFYING…' : 'VERIFY & SIGN IN ▸'}
+            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={() => { setOtpStage('email'); setCode(''); setErr(null); setDevHint(null) }} style={linkBtnStyle}>
+                ‹ Change email
+              </button>
+              <button type="button" onClick={() => onRequestCode()} disabled={busy} style={linkBtnStyle}>
+                Resend code
+              </button>
+            </div>
+          </form>
+        )
       ) : (
         <form onSubmit={onSubmit} style={{ display: 'grid', gap: 12 }}>
           <input style={inputStyle} type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <input style={inputStyle} type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
-          <button
-            type="submit"
-            disabled={busy}
-            style={{
-              padding: '0.85rem',
-              borderRadius: '0 999px 999px 0',
-              border: 'none',
-              background: busy ? 'rgba(245,166,35,0.4)' : 'var(--lcars-amber)',
-              color: '#0a0a14',
-              fontWeight: 700,
-              fontSize: '0.74rem',
-              letterSpacing: '0.2em',
-              cursor: busy ? 'wait' : 'pointer',
-            }}
-          >
+          {err && <div style={errStyle}>{err}</div>}
+          <button type="submit" disabled={busy} style={primaryBtnStyle(busy)}>
             {busy ? 'AUTHORIZING…' : 'AUTHORIZE'}
           </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0.25rem 0' }}>
-            <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
-            <span style={{ fontSize: '0.55rem', letterSpacing: '0.2em', color: 'var(--lcars-text-muted)' }}>OR</span>
-            <div style={{ flex: 1, height: 1, background: 'rgba(153,204,255,0.15)' }} />
-          </div>
-
-          <button
-            type="button"
-            onClick={onGoogle}
-            disabled={busy}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 10,
-              padding: '0.8rem',
-              borderRadius: 999,
-              border: '1px solid rgba(153,204,255,0.3)',
-              background: 'rgba(17,17,34,0.6)',
-              color: '#e8ecff',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              letterSpacing: '0.12em',
-              cursor: busy ? 'wait' : 'pointer',
-            }}
-          >
-            <span style={{ fontSize: '0.95rem' }} aria-hidden>G</span>
-            CONTINUE WITH GOOGLE
+          {orDivider}
+          {googleButton}
+          <button type="button" onClick={() => { setMode('otp'); setOtpStage('email'); setErr(null) }} style={{ ...linkBtnStyle, color: 'var(--lcars-text-muted)' }}>
+            Use a one-time code instead
           </button>
         </form>
       )}

@@ -68,6 +68,37 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return data.user as AuthUser
 }
 
+/**
+ * Passwordless — step 1: ask Core to email a 6-digit code. Never throws on an
+ * unknown email (no existence oracle); returns {ok:false} only on a real error.
+ * `devCode` is present only in a dev server with no email provider.
+ */
+export async function requestOtp(email: string): Promise<{ ok: boolean; devCode?: string; error?: string }> {
+  const res = await fetch(serverUrl('/api/auth/request-otp'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  const data = await res.json().catch(() => ({}) as any)
+  if (!res.ok) return { ok: false, error: data?.message || `Couldn't send a code (HTTP ${res.status})` }
+  return { ok: true, devCode: data?.devCode }
+}
+
+/** Passwordless — step 2: verify the code → store JWT, return the user. Throws on failure. */
+export async function verifyOtp(email: string, code: string): Promise<AuthUser> {
+  const res = await fetch(serverUrl('/api/auth/verify-otp'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email, code }),
+  })
+  const data = await res.json().catch(() => ({}) as any)
+  if (!res.ok || !data?.token) {
+    throw new Error(data?.errors?.[0]?.message || data?.message || `Sign-in failed (HTTP ${res.status})`)
+  }
+  await persistToken(data.token as string)
+  return data.user as AuthUser
+}
+
 /** Clear the token locally (and best-effort server logout). */
 export async function logout(): Promise<void> {
   try {
