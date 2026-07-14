@@ -976,19 +976,17 @@ function ChatInner() {
         <div
           style={{
             display: 'flex',
-            alignItems: 'flex-end',
-            gap: 4,
-            padding: '0.3rem 0.4rem 0.3rem 0.5rem',
-            borderRadius: 22,
+            flexDirection: 'column',
+            gap: 6,
+            padding: '0.45rem 0.55rem',
+            borderRadius: 20,
             border: `1px solid ${listening ? 'var(--lcars-red)' : 'rgba(153,204,255,0.22)'}`,
             background: 'rgba(17,17,34,0.7)',
             transition: 'border-color 150ms',
           }}
         >
-          <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={composerIcon('var(--lcars-green)', busy)} aria-label="Camera">＋</button>
-          <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={composerIcon('var(--lcars-blue)', busy)} aria-label="Pick from gallery">🖼</button>
-          <button type="button" onClick={attachVideo} disabled={busy} title="Record / attach a short clip" style={composerIcon('var(--lcars-amber)', busy)} aria-label="Attach a short video clip">🎬</button>
-          <button type="button" onClick={openChannelPicker} disabled={busy} title="Reuse an image from this channel" style={composerIcon('var(--lcars-lavender)', busy)} aria-label="Reuse a channel image">🗂</button>
+          {/* Row 1 — the message field, FULL WIDTH so it never squeezes to a sliver;
+              grows with content up to the cap, then scrolls. */}
           <textarea
             ref={taRef}
             value={input}
@@ -1001,68 +999,76 @@ function ChatInner() {
             autoCorrect="on"
             spellCheck
             enterKeyHint="send"
-            style={{ flex: 1, minWidth: 0, padding: '0.5rem 0.4rem', resize: 'none', height: 'auto', maxHeight: COMPOSER_MAX_H, overflowY: 'auto', lineHeight: 1.35, border: 'none', background: 'transparent', color: '#e8ecff', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none' }}
+            style={{ width: '100%', padding: '0.3rem 0.35rem', resize: 'none', height: 'auto', maxHeight: COMPOSER_MAX_H, overflowY: 'auto', lineHeight: 1.35, border: 'none', background: 'transparent', color: '#e8ecff', fontSize: '0.95rem', fontFamily: 'inherit', outline: 'none' }}
           />
-          {dictationSupported && (
+          {/* Row 2 — toolbar UNDER the field: attach on the left, voice + send on the right. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={composerIcon('var(--lcars-green)', busy)} aria-label="Camera">＋</button>
+            <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={composerIcon('var(--lcars-blue)', busy)} aria-label="Pick from gallery">🖼</button>
+            <button type="button" onClick={attachVideo} disabled={busy} title="Record / attach a short clip" style={composerIcon('var(--lcars-amber)', busy)} aria-label="Attach a short video clip">🎬</button>
+            <button type="button" onClick={openChannelPicker} disabled={busy} title="Reuse an image from this channel" style={composerIcon('var(--lcars-lavender)', busy)} aria-label="Reuse a channel image">🗂</button>
+            <div style={{ flex: 1 }} />
+            {dictationSupported && (
+              <button
+                type="button"
+                onClick={toggleAutoSubmit}
+                title={autoSubmit ? 'Auto-send on: dictation sends when you pause' : 'Auto-send off: dictation fills the box'}
+                aria-label="Toggle auto-send"
+                aria-pressed={autoSubmit}
+                style={{
+                  flexShrink: 0,
+                  padding: '0 0.5rem',
+                  height: 28,
+                  borderRadius: 999,
+                  border: `1px solid ${autoSubmit ? 'var(--lcars-green)' : 'rgba(153,204,255,0.3)'}`,
+                  background: autoSubmit ? 'rgba(34,204,136,0.14)' : 'transparent',
+                  color: autoSubmit ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+                  fontSize: '0.52rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  cursor: 'pointer',
+                }}
+              >
+                {autoSubmit ? 'AUTO ●' : 'AUTO ○'}
+              </button>
+            )}
+            {dictationSupported && (
+              <button
+                type="button"
+                onClick={toggleDictation}
+                disabled={busy}
+                title={listening ? 'Stop dictation' : 'Speak to record'}
+                aria-label={listening ? 'Stop dictation' : 'Speak to record'}
+                style={{
+                  ...composerIcon(listening ? 'var(--lcars-red)' : 'var(--lcars-blue)', busy),
+                  background: listening ? 'rgba(204,68,68,0.16)' : 'transparent',
+                  animation: listening ? 'lcars-heartbeat 1.4s ease-in-out infinite' : undefined,
+                  fontSize: '1.05rem',
+                }}
+              >
+                🎙
+              </button>
+            )}
             <button
               type="button"
-              onClick={toggleAutoSubmit}
-              title={autoSubmit ? 'Auto-send on: dictation sends when you pause' : 'Auto-send off: dictation fills the box'}
-              aria-label="Toggle auto-send"
-              aria-pressed={autoSubmit}
+              onClick={() => send()}
+              disabled={busy || (!input.trim() && pending.length === 0)}
               style={{
+                width: 40,
+                height: 40,
                 flexShrink: 0,
-                padding: '0 0.5rem',
-                height: 28,
-                borderRadius: 999,
-                border: `1px solid ${autoSubmit ? 'var(--lcars-green)' : 'rgba(153,204,255,0.3)'}`,
-                background: autoSubmit ? 'rgba(34,204,136,0.14)' : 'transparent',
-                color: autoSubmit ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
-                fontSize: '0.52rem',
+                borderRadius: '50%',
+                border: 'none',
+                background: busy || (!input.trim() && pending.length === 0) ? 'rgba(153,204,255,0.30)' : 'var(--lcars-blue)',
+                color: '#0a0a14',
+                fontSize: '1.15rem',
                 fontWeight: 700,
-                letterSpacing: '0.1em',
-                cursor: 'pointer',
+                cursor: busy ? 'wait' : 'pointer',
+                transition: 'background 150ms',
               }}
-            >
-              {autoSubmit ? 'AUTO ●' : 'AUTO ○'}
-            </button>
-          )}
-          {dictationSupported && (
-            <button
-              type="button"
-              onClick={toggleDictation}
-              disabled={busy}
-              title={listening ? 'Stop dictation' : 'Speak to record'}
-              aria-label={listening ? 'Stop dictation' : 'Speak to record'}
-              style={{
-                ...composerIcon(listening ? 'var(--lcars-red)' : 'var(--lcars-blue)', busy),
-                background: listening ? 'rgba(204,68,68,0.16)' : 'transparent',
-                animation: listening ? 'lcars-heartbeat 1.4s ease-in-out infinite' : undefined,
-                fontSize: '1.05rem',
-              }}
-            >
-              🎙
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => send()}
-            disabled={busy || (!input.trim() && pending.length === 0)}
-            style={{
-              width: 40,
-              height: 40,
-              flexShrink: 0,
-              borderRadius: '50%',
-              border: 'none',
-              background: busy || (!input.trim() && pending.length === 0) ? 'rgba(153,204,255,0.30)' : 'var(--lcars-blue)',
-              color: '#0a0a14',
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              cursor: busy ? 'wait' : 'pointer',
-              transition: 'background 150ms',
-            }}
-            aria-label="Send"
-          >▸</button>
+              aria-label="Send"
+            >▸</button>
+          </div>
         </div>
       </div>
     </main>
