@@ -189,10 +189,52 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   return { mediaId, url: absUrl(url) }
 }
 
-/** Max direct-upload clip size (~4.3 MB) — under Vercel's ~4.5 MB function body
- *  limit. Larger video is a deliberate Phase 2 (R2 direct-upload). Mirrors Core's
- *  guardVideoUpload cap so we reject client-side before wasting an upload. */
-export const MAX_CLIP_BYTES = Math.floor(4.3 * 1024 * 1024)
+/** Max clip size — clips upload DIRECT to R2 (presigned PUT), bypassing Vercel's
+ *  ~4.5 MB function wall, so this is the R2/Core ceiling, not the old 4.3 MB. */
+export const MAX_CLIP_BYTES = 200 * 1024 * 1024 // 200 MB (Core caps at 300)
+
+/**
+ * Direct-to-R2 upload for large media (video clips): mint a presigned PUT →
+ * PUT the bytes straight to R2 (no Vercel function in the path) → register the
+ * media doc. Returns the media id + public (r2.dev) url. See Core
+ * media-ops/r2-upload-url + media-ops/r2-register.
+ */
+export async function uploadMediaDirect(blob: Blob, alt: string, filename: string): Promise<UploadedMedia> {
+  if (blob.size === 0) throw new Error('That clip could not be read (empty).')
+  const mimeType = blob.type || 'application/octet-stream'
+  const tenantId = await resolveTenantId().catch(() => undefined)
+
+  // 1. Mint a presigned PUT URL + the object key.
+  const mintRes = await apiFetch('/api/media-ops/r2-upload-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename, mimeType, filesize: blob.size }),
+  })
+  const mint = (await mintRes.json().catch(() => ({}))) as { url?: string; key?: string; error?: string }
+  if (!mintRes.ok || !mint.url || !mint.key) {
+    throw new Error(mint.error || `Couldn't start the upload (HTTP ${mintRes.status})`)
+  }
+
+  // 2. PUT the bytes STRAIGHT to R2 (the presigned URL is the auth — no bearer).
+  const putRes = await fetch(mint.url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: blob })
+  if (!putRes.ok) throw new Error(`Upload to storage failed (HTTP ${putRes.status})`)
+
+  // 3. Register the media doc referencing the uploaded key.
+  const regRes = await apiFetch('/api/media-ops/r2-register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      key: mint.key,
+      mimeType,
+      filesize: blob.size,
+      alt: alt && alt.trim() ? alt : filename,
+      ...(tenantId != null ? { tenant: tenantId } : {}),
+    }),
+  })
+  const reg = (await regRes.json().catch(() => ({}))) as { doc?: { id: number | string; url?: string }; error?: string }
+  if (!regRes.ok || !reg.doc?.id) throw new Error(reg.error || `Couldn't register the clip (HTTP ${regRes.status})`)
+  return { mediaId: reg.doc.id, url: absUrl(reg.doc.url || '') }
+}
 
 /**
  * Record or pick a SHORT video clip. Capacitor Camera does photos only, so we use

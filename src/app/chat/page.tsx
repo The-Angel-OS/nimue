@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
-import { uploadMedia, pickPhotos, pickVideo, MAX_CLIP_BYTES } from '@/lib/media'
+import { uploadMedia, uploadMediaDirect, pickPhotos, pickVideo, MAX_CLIP_BYTES } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
 import '@/lib/reflexes'
@@ -428,7 +428,7 @@ function ChatInner() {
         return
       }
       if (file.size > MAX_CLIP_BYTES) {
-        setErr(`That clip is ${(file.size / 1_000_000).toFixed(1)} MB — keep it under ~4 MB (a short clip). For longer video, paste a YouTube link.`)
+        setErr(`That clip is ${(file.size / 1_000_000).toFixed(0)} MB — keep it under ${Math.round(MAX_CLIP_BYTES / 1024 / 1024)} MB, or paste a YouTube link for longer video.`)
         return
       }
       setPending((p) => [...p, { blob: file, preview: '', video: true }])
@@ -492,8 +492,11 @@ function ChatInner() {
         }
         if (!shot.blob) continue
         if (shot.video) {
-          // A clip — upload as-is (no downscale/vision), just reference it.
-          const up = await uploadMedia(shot.blob, `${channelName} clip ${i + 1}`, `clip-${i + 1}.mp4`)
+          // A clip — upload DIRECT to R2 (presigned PUT), bypassing Vercel's
+          // ~4.5 MB function wall so big clips work. Preserve the real filename
+          // (extension) when we have it.
+          const name = (shot.blob as File).name || `clip-${i + 1}.mp4`
+          const up = await uploadMediaDirect(shot.blob, `${channelName} clip ${i + 1}`, name)
           attachments.push({ media: up.mediaId })
           continue
         }
