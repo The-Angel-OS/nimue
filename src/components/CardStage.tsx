@@ -19,7 +19,7 @@ import { useDictation, useSpeech } from '@/lib/speech'
 import { resolveNimueChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
 import { sendChannelMessage } from '@/lib/channels'
 import { useCardStage, KIND_ACCENT, type Card } from '@/lib/cards'
-import { makeDailyBreadFeed, makeResumeFeed, makeLatestImageFeed, makeDmFeed } from '@/lib/cardFeeds'
+import { makeDailyBreadFeed, makeResumeFeed, makeLatestImageFeed, makeDmFeed, makeDirectiveFeed } from '@/lib/cardFeeds'
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -45,7 +45,7 @@ export function CardStage() {
 
   // The feeds that populate the stage. Built once — self-contained producers.
   const feeds = useMemo(
-    () => [makeDmFeed({ nav }), makeDailyBreadFeed({ nav }), makeResumeFeed({ nav }), makeLatestImageFeed({ nav })],
+    () => [makeDirectiveFeed({ nav }), makeDmFeed({ nav }), makeDailyBreadFeed({ nav }), makeResumeFeed({ nav }), makeLatestImageFeed({ nav })],
     [nav],
   )
   const stage = useCardStage(feeds)
