@@ -203,6 +203,30 @@ export function extractText(content: unknown): string {
   return ''
 }
 
+export interface LeoVideo {
+  url: string
+  alt?: string
+  mediaId?: number | string
+  mimeType?: string
+}
+
+/** Pull VIDEO attachments off a message (mirror of imagesFromAttachments). */
+export function videosFromAttachments(atts: unknown): LeoVideo[] {
+  if (!Array.isArray(atts)) return []
+  const out: LeoVideo[] = []
+  for (const att of atts as Array<Record<string, unknown>>) {
+    const media = att.media as Record<string, unknown> | null
+    if (media && typeof media === 'object') {
+      const url = media.url as string | undefined
+      const mime = (media.mimeType as string) || ''
+      if (url && (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(url))) {
+        out.push({ url: absUrl(url), alt: (att.caption as string) || (media.alt as string), mediaId: media.id as number, mimeType: mime })
+      }
+    }
+  }
+  return out
+}
+
 export function imagesFromAttachments(atts: unknown): LeoImage[] {
   if (!Array.isArray(atts)) return []
   const out: LeoImage[] = []

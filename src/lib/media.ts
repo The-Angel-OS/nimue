@@ -189,6 +189,43 @@ export async function uploadMedia(blob: Blob, alt: string, filename = 'photo.jpg
   return { mediaId, url: absUrl(url) }
 }
 
+/** Max direct-upload clip size (~4.3 MB) — under Vercel's ~4.5 MB function body
+ *  limit. Larger video is a deliberate Phase 2 (R2 direct-upload). Mirrors Core's
+ *  guardVideoUpload cap so we reject client-side before wasting an upload. */
+export const MAX_CLIP_BYTES = Math.floor(4.3 * 1024 * 1024)
+
+/**
+ * Record or pick a SHORT video clip. Capacitor Camera does photos only, so we use
+ * a native file input with `capture` — on Android that opens the camera in video
+ * mode (or the gallery). Returns the chosen File (a Blob) or null if cancelled.
+ */
+export async function pickVideo(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'video/*'
+    input.setAttribute('capture', 'environment') // prefer the rear camera in video mode
+    input.style.position = 'fixed'
+    input.style.left = '-9999px'
+    let done = false
+    const finish = (f: File | null) => {
+      if (done) return
+      done = true
+      try {
+        document.body.removeChild(input)
+      } catch {
+        /* already gone */
+      }
+      resolve(f)
+    }
+    input.onchange = () => finish(input.files?.[0] ?? null)
+    // Safety: if the picker is dismissed with no change event, resolve null later.
+    setTimeout(() => finish(null), 120_000)
+    document.body.appendChild(input)
+    input.click()
+  })
+}
+
 /**
  * Pick or capture photos natively. source 'camera' captures one; 'photos'
  * multi-selects from the gallery.

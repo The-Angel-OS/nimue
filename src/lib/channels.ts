@@ -7,7 +7,7 @@
  */
 
 import { apiFetch, payloadFetch, getCurrentEnterprise, listSpaces } from './payload-client'
-import { extractText, imagesFromAttachments, extractImagesFromText, stripImageMarkdown, type LeoImage } from './leo'
+import { extractText, imagesFromAttachments, videosFromAttachments, extractImagesFromText, stripImageMarkdown, type LeoImage, type LeoVideo } from './leo'
 
 export interface Channel {
   id: string
@@ -23,6 +23,7 @@ export interface ChannelMsg {
   id: string
   text: string
   images: LeoImage[]
+  videos: LeoVideo[]
   authorId?: string
   authorName: string
   isAgent: boolean
@@ -166,17 +167,19 @@ export async function loadChannelHistory(
       const images = [...imagesFromAttachments(d.attachments), ...textImages].filter((im) =>
         im.url && !seenUrls.has(im.url) ? (seenUrls.add(im.url), true) : false,
       )
+      const videos = videosFromAttachments(d.attachments)
       return {
         id: String(d.id),
         text: textImages.length ? stripImageMarkdown(rawText) : rawText,
         images,
+        videos,
         authorId: author ? String(author.id) : undefined,
         authorName: author ? String(author.name || author.email || 'Unknown') : d.messageType === 'ai_agent' ? 'LEO' : 'Unknown',
         isAgent: d.messageType === 'ai_agent',
         createdAt: String(d.createdAt),
       }
     })
-    .filter((m) => m.text || m.images.length)
+    .filter((m) => m.text || m.images.length || m.videos.length)
     .reverse()
   return {
     messages,

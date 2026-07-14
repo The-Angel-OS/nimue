@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { absUrl } from '@/lib/payload-client'
-import type { LeoImage } from '@/lib/leo'
+import type { LeoImage, LeoVideo } from '@/lib/leo'
 import { Lightbox } from '@/components/Lightbox'
 
 function One({ im }: { im: LeoImage }) {
@@ -39,6 +39,26 @@ export function MsgImages({ images }: { images: LeoImage[] }) {
     <div style={{ display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '1fr 1fr', gap: 6, marginTop: 8 }}>
       {images.map((im, i) => (
         <One key={`${im.url}-${i}`} im={im} />
+      ))}
+    </div>
+  )
+}
+
+/** Video attachments — a native player with the first frame as its poster
+ *  (preload=metadata), tap-to-play. No transcode needed for short clips. */
+export function MsgVideos({ videos }: { videos: LeoVideo[] }) {
+  if (!videos?.length) return null
+  return (
+    <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+      {videos.map((v, i) => (
+        <video
+          key={`${v.url}-${i}`}
+          src={absUrl(v.url)}
+          controls
+          playsInline
+          preload="metadata"
+          style={{ width: '100%', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', maxHeight: 320, background: '#000' }}
+        />
       ))}
     </div>
   )

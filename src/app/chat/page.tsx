@@ -5,14 +5,14 @@ import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
-import { uploadMedia, pickPhotos } from '@/lib/media'
+import { uploadMedia, pickPhotos, pickVideo, MAX_CLIP_BYTES } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
 import '@/lib/reflexes'
 import { installCortex } from '@/lib/cortex'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
-import { MsgImages } from '@/components/MsgImage'
+import { MsgImages, MsgVideos } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
 import { ChatMarkdown } from '@/components/ChatMarkdown'
@@ -68,7 +68,7 @@ function ChatInner() {
   const [err, setErr] = useState<string | null>(null)
   // A pending attachment is either a freshly-picked blob (to upload) or a REUSE of
   // an image already in the channel (just its media id — no re-upload).
-  const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string }>>([])
+  const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string; video?: boolean }>>([])
   const [picker, setPicker] = useState<boolean>(false)
   const [chanImgs, setChanImgs] = useState<import('@/lib/media').MediaImage[] | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -274,6 +274,7 @@ function ChatInner() {
             id,
             text: '',
             images: [],
+            videos: [],
             authorName: 'LEO',
             isAgent: true,
             createdAt: new Date().toISOString(),
@@ -401,6 +402,28 @@ function ChatInner() {
     }
   }
 
+  // Record/pick a SHORT clip. Client-side size guard mirrors Core's (~4MB) so we
+  // reject oversize before wasting an upload — longer video → embed a link.
+  async function attachVideo() {
+    setErr(null)
+    try {
+      const file = await pickVideo()
+      if (!file) return
+      if (!file.type.startsWith('video/')) {
+        setErr('That didn’t look like a video.')
+        return
+      }
+      if (file.size > MAX_CLIP_BYTES) {
+        setErr(`That clip is ${(file.size / 1_000_000).toFixed(1)} MB — keep it under ~4 MB (a short clip). For longer video, paste a YouTube link.`)
+        return
+      }
+      setPending((p) => [...p, { blob: file, preview: '', video: true }])
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e)
+      if (!/cancel/i.test(m)) setErr(m)
+    }
+  }
+
   // Open the "reuse an image already in this channel" picker. Channel images are
   // cloud references, so re-attaching is free — we push the media id, no re-upload.
   async function openChannelPicker() {
@@ -454,11 +477,18 @@ function ChatInner() {
           continue
         }
         if (!shot.blob) continue
+        if (shot.video) {
+          // A clip — upload as-is (no downscale/vision), just reference it.
+          const up = await uploadMedia(shot.blob, `${channelName} clip ${i + 1}`, `clip-${i + 1}.mp4`)
+          attachments.push({ media: up.mediaId })
+          continue
+        }
         const up = await uploadMedia(shot.blob, `${channelName} photo ${i + 1}`, `c-${i + 1}.jpg`)
         attachments.push({ media: up.mediaId })
         visionImages.push({ url: up.url, mediaId: up.mediaId })
       }
-      await sendChannelMessage(spaceId, channelSlug, text || '(photos)', attachments)
+      const hasVideo = shots.some((s) => s?.video)
+      await sendChannelMessage(spaceId, channelSlug, text || (hasVideo ? '(video)' : '(photos)'), attachments)
       if (evt) await updateEventStatus(evt.id, 'synced')
       // Reload latest so our message (and any media) appears canonically.
       const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
@@ -621,6 +651,7 @@ function ChatInner() {
                     <span aria-hidden style={{ color: 'var(--lcars-text-muted)', animation: 'lcars-glow-pulse 1.4s ease-in-out infinite' }}>…</span>
                   )}
                   {m.images.length > 0 && <MsgImages images={m.images} />}
+                  {m.videos?.length > 0 && <MsgVideos videos={m.videos} />}
                   {/* Tap-to-navigate chip — never auto-redirects (respects read-aloud). */}
                   {m.navAction && (
                     <button
@@ -704,8 +735,12 @@ function ChatInner() {
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0.5rem 0.8rem', borderTop: '1px solid rgba(34,204,136,0.15)' }}>
           {pending.map((p, i) => (
             <div key={i} style={{ position: 'relative', flexShrink: 0 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.preview} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--lcars-green)' }} />
+              {p.video ? (
+                <div style={{ width: 52, height: 52, borderRadius: 8, border: '1px solid var(--lcars-amber)', background: 'rgba(245,166,35,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }} aria-label="Video clip">🎬</div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.preview} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--lcars-green)' }} />
+              )}
               <button type="button" onClick={() => setPending((pp) => pp.filter((_, j) => j !== i))} style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', border: 'none', background: 'var(--lcars-red)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>×</button>
             </div>
           ))}
@@ -938,6 +973,7 @@ function ChatInner() {
         >
           <button type="button" onClick={() => attach('camera')} disabled={busy} title="Camera" style={composerIcon('var(--lcars-green)', busy)} aria-label="Camera">＋</button>
           <button type="button" onClick={() => attach('photos')} disabled={busy} title="Photos / gallery" style={composerIcon('var(--lcars-blue)', busy)} aria-label="Pick from gallery">🖼</button>
+          <button type="button" onClick={attachVideo} disabled={busy} title="Record / attach a short clip" style={composerIcon('var(--lcars-amber)', busy)} aria-label="Attach a short video clip">🎬</button>
           <button type="button" onClick={openChannelPicker} disabled={busy} title="Reuse an image from this channel" style={composerIcon('var(--lcars-lavender)', busy)} aria-label="Reuse a channel image">🗂</button>
           <textarea
             value={input}
