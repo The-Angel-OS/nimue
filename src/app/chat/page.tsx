@@ -1,6 +1,6 @@
 'use client'
 
-import React, { Suspense, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
@@ -64,6 +64,20 @@ function ChatInner() {
 
   const [msgs, setMsgs] = useState<ChannelMsg[]>([])
   const [input, setInput] = useState('')
+  // Auto-growing composer: the box expands with content up to a cap, then scrolls
+  // (modern chat behavior). taRef + autosize() reset height to content on every
+  // change — including programmatic ones (send clears it, dictation fills it).
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  const COMPOSER_MAX_H = 160
+  const autosizeComposer = useCallback(() => {
+    const el = taRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_H)}px`
+  }, [])
+  useEffect(() => {
+    autosizeComposer()
+  }, [input, autosizeComposer])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   // A pending attachment is either a freshly-picked blob (to upload) or a REUSE of
@@ -976,8 +990,9 @@ function ChatInner() {
           <button type="button" onClick={attachVideo} disabled={busy} title="Record / attach a short clip" style={composerIcon('var(--lcars-amber)', busy)} aria-label="Attach a short video clip">🎬</button>
           <button type="button" onClick={openChannelPicker} disabled={busy} title="Reuse an image from this channel" style={composerIcon('var(--lcars-lavender)', busy)} aria-label="Reuse a channel image">🗂</button>
           <textarea
+            ref={taRef}
             value={input}
-            onChange={(e) => { setInput(e.target.value); wake() }}
+            onChange={(e) => { setInput(e.target.value); autosizeComposer(); wake() }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
             placeholder={listening ? 'Listening…' : `Message #${channelName}…`}
             rows={1}
@@ -986,7 +1001,7 @@ function ChatInner() {
             autoCorrect="on"
             spellCheck
             enterKeyHint="send"
-            style={{ flex: 1, minWidth: 0, padding: '0.5rem 0.4rem', resize: 'none', maxHeight: 120, lineHeight: 1.35, border: 'none', background: 'transparent', color: '#e8ecff', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none' }}
+            style={{ flex: 1, minWidth: 0, padding: '0.5rem 0.4rem', resize: 'none', height: 'auto', maxHeight: COMPOSER_MAX_H, overflowY: 'auto', lineHeight: 1.35, border: 'none', background: 'transparent', color: '#e8ecff', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none' }}
           />
           {dictationSupported && (
             <button
