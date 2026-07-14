@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { getCircle, inviteToCircle, removeCircleMember, type CircleInfo } from '@/lib/circle'
+import { getCircle, inviteToCircle, removeCircleMember, resendInvite, type CircleInfo } from '@/lib/circle'
 
 const roleColor: Record<string, string> = {
   space_admin: 'var(--lcars-amber)',
@@ -73,6 +73,29 @@ export default function CirclePage() {
     }
   }
 
+  async function onRevoke(membershipId: string, who: string) {
+    if (!info) return
+    setErr(null)
+    setNote(null)
+    const r = await removeCircleMember(membershipId, info.spaceId)
+    if (r.ok) {
+      setNote(`Revoked invite to ${who}`)
+      void load()
+    } else {
+      setErr(r.error || 'Revoke failed')
+    }
+  }
+
+  async function onResend(membershipId: string, who: string) {
+    setErr(null)
+    setNote(null)
+    setBusy(true)
+    const r = await resendInvite(membershipId)
+    setBusy(false)
+    if (r.ok) setNote(`Invite re-sent to ${who}`)
+    else setErr(r.error || 'Resend failed')
+  }
+
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
       <PortalRibbon backHref="/" />
@@ -134,7 +157,17 @@ export default function CirclePage() {
               <SectionHeader label="PENDING INVITES" color="var(--lcars-peach)" n={info.pending.length} />
               <div style={{ display: 'grid', gap: 8 }}>
                 {info.pending.map((p) => (
-                  <Row key={p.membershipId} title={p.email || p.name} subtitle="Invited · awaiting acceptance" accent="var(--lcars-peach)" dim />
+                  <Row
+                    key={p.membershipId}
+                    title={p.email || p.name}
+                    subtitle="Invited · awaiting acceptance"
+                    accent="var(--lcars-peach)"
+                    dim
+                    onResend={info.canManage ? () => onResend(p.membershipId, p.email || p.name) : undefined}
+                    onRemove={info.canManage ? () => onRevoke(p.membershipId, p.email || p.name) : undefined}
+                    removeLabel="Revoke invite"
+                    disabled={busy}
+                  />
                 ))}
               </div>
             </section>
@@ -185,6 +218,9 @@ function Row({
   badge,
   dim,
   onRemove,
+  onResend,
+  removeLabel = 'Remove',
+  disabled,
 }: {
   title: string
   subtitle?: string
@@ -192,6 +228,9 @@ function Row({
   badge?: string
   dim?: boolean
   onRemove?: () => void
+  onResend?: () => void
+  removeLabel?: string
+  disabled?: boolean
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, background: 'rgba(17,17,34,0.55)', border: `1px solid ${accent}22`, overflow: 'hidden', opacity: dim ? 0.75 : 1 }}>
@@ -203,13 +242,26 @@ function Row({
       {badge && (
         <span style={{ fontSize: '0.5rem', letterSpacing: '0.12em', fontWeight: 700, color: accent, border: `1px solid ${accent}55`, borderRadius: 4, padding: '1px 5px' }}>{badge}</span>
       )}
+      {onResend && (
+        <button
+          type="button"
+          onClick={onResend}
+          disabled={disabled}
+          aria-label={`Resend invite to ${title}`}
+          title="Resend invite"
+          style={{ marginLeft: '0.3rem', width: 26, height: 26, borderRadius: '50%', border: `1px solid ${accent}55`, background: 'transparent', color: accent, fontSize: '0.8rem', cursor: disabled ? 'wait' : 'pointer', lineHeight: 1, WebkitTapHighlightColor: 'transparent', flexShrink: 0 }}
+        >
+          ↻
+        </button>
+      )}
       {onRemove && (
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Remove ${title}`}
-          title="Remove"
-          style={{ margin: '0 0.6rem', width: 26, height: 26, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.05)', color: 'var(--lcars-text-muted)', fontSize: '0.8rem', cursor: 'pointer', lineHeight: 1, WebkitTapHighlightColor: 'transparent', flexShrink: 0 }}
+          disabled={disabled}
+          aria-label={`${removeLabel} ${title}`}
+          title={removeLabel}
+          style={{ margin: '0 0.6rem', width: 26, height: 26, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.05)', color: 'var(--lcars-text-muted)', fontSize: '0.8rem', cursor: disabled ? 'wait' : 'pointer', lineHeight: 1, WebkitTapHighlightColor: 'transparent', flexShrink: 0 }}
         >
           ✕
         </button>

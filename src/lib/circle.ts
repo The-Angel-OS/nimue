@@ -137,7 +137,22 @@ export async function inviteToCircle(spaceId: string, email: string, role = 'mem
   }
 }
 
-/** Remove a member (soft-delete → status 'left'). */
+/** Re-send a pending invite's email (same membership, fresh email). */
+export async function resendInvite(membershipId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch('/api/space-ops/invite/resend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ membershipId }),
+    })
+    const j = (await res.json().catch(() => ({}))) as { error?: string }
+    return { ok: res.ok, error: res.ok ? undefined : j?.error || `Resend failed (${res.status})` }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Resend failed' }
+  }
+}
+
+/** Remove a member (soft-delete → status 'left'). Also revokes a pending invite. */
 export async function removeCircleMember(membershipId: string, spaceId: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const res = await apiFetch('/api/space-ops/members/remove', {
