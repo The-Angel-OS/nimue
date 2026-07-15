@@ -3,6 +3,7 @@ import { Geist, Orbitron, Rajdhani } from 'next/font/google'
 import './globals.css'
 import ToastHost from '@/components/ToastHost'
 import EscalationWatch from '@/components/EscalationWatch'
+import ChannelWatch from '@/components/ChannelWatch'
 import CameraRecovery from '@/components/CameraRecovery'
 
 // Fonts — all self-hosted by next/font so they ship in the offline Capacitor
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <ToastHost />
         <EscalationWatch />
+        <ChannelWatch />
         <CameraRecovery />
       </body>
     </html>

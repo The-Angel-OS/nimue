@@ -77,6 +77,33 @@ export async function notifyMessages(msgs: ChannelMsg[], channelName: string): P
 }
 
 /**
+ * Notify about a new message in a channel you're NOT currently viewing (fired by
+ * the app-global ChannelWatch). One notification per channel per poll, grouped so
+ * a burst collapses. Backgrounded-only (checked by the caller).
+ */
+export async function notifyChannelMessage(
+  channelName: string,
+  authorName: string,
+  body: string,
+  count: number,
+): Promise<void> {
+  const ok = await ensureNotifPermission()
+  if (!ok) return
+  const LN = await ln()
+  if (!LN) return
+  const title = count > 1 ? `#${channelName} · ${count} new` : `${authorName} · #${channelName}`
+  try {
+    await LN.schedule({
+      notifications: [
+        { id: (_idSeq = (_idSeq % 2147483646) + 1), title, body: body.slice(0, 180), group: `nimue-ch-${channelName}` },
+      ],
+    })
+  } catch {
+    /* best-effort */
+  }
+}
+
+/**
  * A MAX-importance Android notification channel so escalations produce a heads-up
  * banner + sound + vibration — which Android mirrors to a paired Wear watch,
  * waking it. Created once per session; no-op if it already exists.
