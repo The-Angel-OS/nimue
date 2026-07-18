@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
+import { ReadAloudButton } from '@/components/ReadAloudButton'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { resolveNimueChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
 import { sendChannelMessage } from '@/lib/channels'
@@ -415,6 +416,10 @@ function CardView({
               {a.label}
             </button>
           ))}
+          {/* Read-aloud — restores the Listen control the original HomeReaderWidget
+              carried, now on EVERY text card (Daily Bread, DMs, guardian replies).
+              Self-stops when the card body changes, so it never outlives its card. */}
+          {card.body && <ReadAloudButton text={card.body} label="LISTEN" feminine />}
         </div>
       </div>
 
