@@ -131,6 +131,10 @@ export async function loadChannelHistory(
   channelSlug: string,
   before?: string,
   limit = 25,
+  // fresh: bypass the cache and hit the network. The post-send reload MUST use
+  // this — cache-first returns the page from BEFORE the send, so the user's own
+  // message never echoed until they navigated away and back.
+  fresh = false,
 ): Promise<ChannelHistory> {
   const q =
     `/api/messages?where[space][equals]=${encodeURIComponent(spaceId)}` +
@@ -149,8 +153,9 @@ export async function loadChannelHistory(
     }
   } else {
     // Initial page → cache-first: reopening a channel paints the last thread
-    // instantly from cache; the poll loop then folds in anything newer.
-    const r = await payloadFetch<any>(q, { cacheMode: 'cache-first' })
+    // instantly from cache; the poll loop then folds in anything newer. A fresh
+    // read (post-send echo) goes network-first so the just-sent message is in it.
+    const r = await payloadFetch<any>(q, { cacheMode: fresh ? 'network-first' : 'cache-first' })
     data = r.data ?? {}
   }
   const docs: any[] = data?.docs ?? []

@@ -351,7 +351,11 @@ function ChatInner() {
         // Only merge NEW/updated messages — never the older ones the 15-wide poll
         // includes, so the small initial window stays small until the user scrolls
         // up (loadOlder owns backfilling). createdAt is ISO → lexical compare.
-        const newest = msgsRef.current.length ? msgsRef.current[msgsRef.current.length - 1].createdAt : ''
+        // Watermark from SERVER-sourced messages only: the local streaming bubble
+        // carries a client-clock createdAt that can out-timestamp a just-sent
+        // message's server time, silently filtering the user's own message out.
+        const serverMsgs = msgsRef.current.filter((m) => m.id !== streamingIdRef.current)
+        const newest = serverMsgs.length ? serverMsgs[serverMsgs.length - 1].createdAt : ''
         const relevant = page.messages.filter((m) => knownIds.has(m.id) || m.createdAt >= newest)
         if (merge(relevant)) {
           pollDelayRef.current = POLL_MIN // activity → stay snappy
@@ -508,7 +512,9 @@ function ChatInner() {
       await sendChannelMessage(spaceId, channelSlug, text || (hasVideo ? '(video)' : '(photos)'), attachments)
       if (evt) await updateEventStatus(evt.id, 'synced')
       // Reload latest so our message (and any media) appears canonically.
-      const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15)
+      // MUST be a fresh network read — cache-first here returned the pre-send
+      // page, so the sent bubble never appeared until re-entering the channel.
+      const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15, true)
       merge(page.messages)
       scrollToBottom()
       wake() // poll fast to catch LEO's reply
