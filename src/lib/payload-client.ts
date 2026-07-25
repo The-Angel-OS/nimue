@@ -12,7 +12,7 @@
  * entire data backend without touching call sites.
  */
 
-import { ENTERPRISE_STORAGE_KEY, getEnterpriseById, type Enterprise } from './enterprise'
+import { ENTERPRISE_STORAGE_KEY, activeTenantSlug, getEnterpriseById, type Enterprise } from './enterprise'
 import { idbGet, idbSet } from './idbCache'
 
 export type PayloadSource = 'live' | 'cache' | 'empty'
@@ -264,10 +264,21 @@ interface PayloadList<T> {
 }
 
 export const listSpaces = () => {
-  // Scope to THIS enterprise's tenant when known, so a super_admin connected to a
-  // specific enterprise sees only its spaces (not every tenant's).
-  const { tenantId } = getCurrentEnterprise()
-  const scope = tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : ''
+  // Scope to THIS enterprise's tenant, so a super_admin connected to a specific
+  // portal sees only its spaces (not every tenant's).
+  //
+  // By id when we have one (discovered portals carry tenantId), else by SLUG.
+  // The slug fallback is the fix for the default registry entries — they declare
+  // `tenantSlug` and no `tenantId`, so the scope clause came out empty and the
+  // Spaces view listed all 44 spaces on the node instead of the portal's 2.
+  const ent = getCurrentEnterprise()
+  const slug = activeTenantSlug(ent)
+  const scope =
+    ent.tenantId != null
+      ? `&where[tenant][equals]=${encodeURIComponent(String(ent.tenantId))}`
+      : slug
+        ? `&where[tenant.slug][equals]=${encodeURIComponent(slug)}`
+        : ''
   // cache-first: paint last-known spaces instantly on revisit, revalidate behind.
   return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`, { cacheMode: 'cache-first' })
 }
