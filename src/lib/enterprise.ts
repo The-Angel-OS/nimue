@@ -40,7 +40,11 @@ export const ENTERPRISES: Enterprise[] = [
   {
     id: 'platform',
     name: 'Spaces Angels',
-    baseUrl: 'https://platform.spacesangels.com',
+    // ONE node, ONE apex (260725): every tenant domain is *.spacesangels.com. The
+    // stack still self-hosts on Ken's box and is still public via the Cloudflare
+    // tunnel — payloadnuke.com just isn't the name on the door anymore; the tunnel
+    // serves both apexes and tenant lookup is by subdomain slug, apex-agnostic.
+    baseUrl: 'https://www.spacesangels.com',
     cookieDomain: '.spacesangels.com',
     tagline: 'Angel OS platform node',
     tenantSlug: 'platform',

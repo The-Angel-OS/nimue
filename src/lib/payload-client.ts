@@ -49,7 +49,16 @@ export function getCurrentEnterprise(): Enterprise {
   if (!isBrowser()) return getEnterpriseById(null)
   try {
     const raw = window.localStorage.getItem(SELECTED_ENTERPRISE_KEY)
-    if (raw) return JSON.parse(raw) as Enterprise
+    if (raw) {
+      const ent = JSON.parse(raw) as Enterprise
+      // Consolidation (260725): spacesangels.com is the one apex again. A saved
+      // selection still pointing at payloadnuke.com is stale — drop it so the app
+      // picks up the current default with no manual SWITCH. (This is the same
+      // one-way purge as the 260718 version, pointed the other direction.)
+      if (!/payloadnuke\.com/i.test(ent.baseUrl || '')) return ent
+      window.localStorage.removeItem(SELECTED_ENTERPRISE_KEY)
+      window.localStorage.removeItem(ENTERPRISE_STORAGE_KEY)
+    }
   } catch {
     /* fall through to registry */
   }
