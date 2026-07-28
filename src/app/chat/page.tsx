@@ -474,6 +474,40 @@ function ChatInner() {
     // Event Loop: a photo post becomes a durable event BEFORE the upload (the log
     // is the offline outbox). Fires the cerebellum reflex; reconciled below.
     let evt: AppEvent | null = null
+    // Optimistic echo — your own message appears the INSTANT you send it, with
+    // the local previews as its images. Before this, a photo post showed only an
+    // "Uploading media" toast and the bubble did not exist until the upload, the
+    // send AND a fresh history read had all completed: seconds of staring at a
+    // chat that looked like it had swallowed the photo. Reconciled below.
+    const echoId = `__local_${Date.now()}`
+    if (text || shots.length > 0) {
+      const localImages = shots
+        .filter((sh) => !sh.video && sh.preview)
+        .map((sh) => ({ url: sh.preview, mediaId: sh.mediaId }))
+      msgsRef.current = [
+        ...msgsRef.current,
+        {
+          id: echoId,
+          text: text || (shots.some((sh) => sh.video) ? '(video)' : '(photos)'),
+          images: localImages as ChannelMsg['images'],
+          videos: [],
+          authorId: meId,
+          authorName: 'You',
+          isAgent: false,
+          createdAt: new Date().toISOString(),
+        } as ChannelMsg,
+      ]
+      setMsgs(msgsRef.current)
+      scrollToBottom()
+    }
+    // Whatever happens next — sent, failed, reloaded — this bubble is temporary.
+    const dropLocal = () => {
+      const without = msgsRef.current.filter((m) => m.id !== echoId)
+      if (without.length !== msgsRef.current.length) {
+        msgsRef.current = without
+        setMsgs(without)
+      }
+    }
     try {
       if (shots.length > 0) {
         evt = await dispatch({
@@ -515,6 +549,9 @@ function ChatInner() {
       // MUST be a fresh network read — cache-first here returned the pre-send
       // page, so the sent bubble never appeared until re-entering the channel.
       const page = await loadChannelHistory(spaceId, channelSlug, undefined, 15, true)
+      // Canonical copy is in hand — retire the optimistic one BEFORE merging so
+      // the message never appears twice, even for a frame.
+      dropLocal()
       merge(page.messages)
       scrollToBottom()
       wake() // poll fast to catch LEO's reply
@@ -603,6 +640,9 @@ function ChatInner() {
         })
     } catch (e) {
       if (evt) await updateEventStatus(evt.id, 'failed')
+      // The echo represented a message that never landed — take it back rather
+      // than leave a bubble that looks sent. The error banner says what happened.
+      dropLocal()
       setErr(e instanceof Error ? e.message : 'Send failed')
     } finally {
       setBusy(false)

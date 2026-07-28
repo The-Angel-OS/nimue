@@ -8,7 +8,7 @@
  * resolve the tenant from the host so uploads still get "Assigned Tenant".
  */
 
-import { apiFetch, payloadFetch, getCurrentEnterprise, absUrl } from './payload-client'
+import { apiFetch, payloadFetch, getCurrentEnterprise, absUrl, tenantScopeClause } from './payload-client'
 import { imagesFromAttachments } from './leo'
 
 export interface UploadedMedia {
@@ -31,7 +31,12 @@ export interface MediaImage {
  * swipeable media viewer; the same source will drive Nimue Wear's image cycling.
  */
 export async function listImages(limit = 60): Promise<MediaImage[]> {
-  const res = await apiFetch(`/api/media?where[mimeType][like]=image/&sort=-createdAt&limit=${limit}&depth=0`)
+  // Scoped to the portal you are IN. Unscoped, this listed every image on the
+  // node — Kessela's gallery showed Clearwater's boat photos, which is both
+  // wrong and a leak of one endeavor's media into another's screen.
+  const res = await apiFetch(
+    `/api/media?where[mimeType][like]=image/&sort=-createdAt&limit=${limit}&depth=0${tenantScopeClause()}`,
+  )
   const data = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
   return (data?.docs ?? [])
     .map((d): MediaImage => ({

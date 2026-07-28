@@ -263,6 +263,23 @@ interface PayloadList<T> {
   totalPages: number
 }
 
+/**
+ * `&where[tenant]…` for the portal you are currently in — the ONE way to scope a
+ * tenant-owned collection.
+ *
+ * By id when we have one (discovered portals carry tenantId), else by SLUG: the
+ * default registry entries declare `tenantSlug` and no `tenantId`, so an
+ * id-only clause came out empty and the view listed the whole node. Returns ''
+ * when neither is known, which reads as "no scope" — the caller decides whether
+ * that is acceptable.
+ */
+export function tenantScopeClause(): string {
+  const ent = getCurrentEnterprise()
+  if (ent.tenantId != null) return `&where[tenant][equals]=${encodeURIComponent(String(ent.tenantId))}`
+  const slug = activeTenantSlug(ent)
+  return slug ? `&where[tenant.slug][equals]=${encodeURIComponent(slug)}` : ''
+}
+
 export const listSpaces = () => {
   // Scope to THIS enterprise's tenant, so a super_admin connected to a specific
   // portal sees only its spaces (not every tenant's).
@@ -271,14 +288,7 @@ export const listSpaces = () => {
   // The slug fallback is the fix for the default registry entries — they declare
   // `tenantSlug` and no `tenantId`, so the scope clause came out empty and the
   // Spaces view listed all 44 spaces on the node instead of the portal's 2.
-  const ent = getCurrentEnterprise()
-  const slug = activeTenantSlug(ent)
-  const scope =
-    ent.tenantId != null
-      ? `&where[tenant][equals]=${encodeURIComponent(String(ent.tenantId))}`
-      : slug
-        ? `&where[tenant.slug][equals]=${encodeURIComponent(slug)}`
-        : ''
+  const scope = tenantScopeClause()
   // cache-first: paint last-known spaces instantly on revisit, revalidate behind.
   return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`, { cacheMode: 'cache-first' })
 }
