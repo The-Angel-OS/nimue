@@ -63,9 +63,11 @@ const components: React.ComponentProps<typeof ReactMarkdown>['components'] = {
   td: (p) => <td style={{ borderBottom: '1px solid rgba(153,204,255,0.15)', padding: '0.3rem 0.45rem', verticalAlign: 'top' }} {...p} />,
 }
 
-export function ChatMarkdown({ text }: { text: string }) {
+export function ChatMarkdown({ text, collapse = true }: { text: string; collapse?: boolean }) {
   const [expanded, setExpanded] = useState(false)
-  const long = text.length > COLLAPSE_CHARS
+  // A surface that already scrolls (the card stage) wants the whole message, not
+  // a clamp with a Show-more inside a scroll region.
+  const long = collapse && text.length > COLLAPSE_CHARS
 
   return (
     <div style={{ position: 'relative' }}>

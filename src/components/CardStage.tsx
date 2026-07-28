@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { ReadAloudButton } from '@/components/ReadAloudButton'
+import { ChatMarkdown } from '@/components/ChatMarkdown'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { resolveNimueChannel, askLeo, loadHistory, type LeoChannel } from '@/lib/leo'
 import { sendChannelMessage } from '@/lib/channels'
@@ -54,6 +55,11 @@ export function CardStage() {
   // ── Voice loop (the Delta's own line to the Guardian Angel) ──────────────────
   const [channel, setChannel] = useState<LeoChannel | null>(null)
   const [thinking, setThinking] = useState(false)
+  // Tapping "talk to Nimue" swaps the focal slot back to the breathing Delta,
+  // because the Delta IS the status display — listening / thinking / speaking.
+  // Speaking into a card that just sits there gave no sign anything had been
+  // heard, which is why an auto-submitted turn read as a dead button.
+  const [focusDelta, setFocusDelta] = useState(false)
   const [voiceEnabled, setVoiceEnabled] = useState(true)
   const [auto, setAuto] = useState(false)
   const channelRef = useRef<LeoChannel | null>(null)
@@ -114,6 +120,8 @@ export function CardStage() {
         }
       }
       setThinking(false)
+      // The answer is here — exhale from the status Delta back to the cards.
+      setFocusDelta(false)
       const answered = reply || 'Your guardian didn’t answer that time — tap to open the thread and try again.'
       stage.emit({
         // UNIQUE id → every reply is its OWN card and ACCUMULATES (swipe the queue
@@ -164,6 +172,7 @@ export function CardStage() {
 
   const onTapDelta = useCallback(() => {
     void haptic()
+    setFocusDelta(true)
     if (!voiceEnabled || !dictationSupported) return
     if (speaking) return void toggleSpeak('')
     if (listening) return stopDictation()
@@ -215,7 +224,7 @@ export function CardStage() {
           between a tall image card, a short resume card, or the breathing Delta.
           Everything below stays put; cards/Delta center within this fixed box. */}
       <div style={{ position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', height: 'min(56vh, 440px)', justifyContent: 'center' }}>
-        {current ? (
+        {current && !focusDelta ? (
           <CardView
             card={current}
             accent={KIND_ACCENT[current.kind]}
@@ -258,7 +267,7 @@ export function CardStage() {
       </div>
 
       {/* When a card is shown, a small Delta pill keeps the voice line one tap away. */}
-      {current ? (
+      {current && !focusDelta ? (
         <button
           type="button"
           onClick={onTapDelta}
@@ -351,7 +360,12 @@ function CardView({
       onTouchEnd={onTouchEnd}
       style={{
         width: 'min(90vw, 420px)',
-        maxHeight: '100%', // fit the fixed focal slot — never push the layout below
+        // EVERY card is the full height of the focal slot. It used to be
+        // maxHeight, so a one-line card and a long reply were different objects
+        // and the controls under them moved. The stage is a screen, not a
+        // shrink-wrap: fixed frame, content scrolls inside it.
+        height: '100%',
+        textAlign: 'left', // the shell centers everything; a message is not centered
         display: 'flex',
         flexDirection: 'column',
         borderRadius: 18,
@@ -381,8 +395,8 @@ function CardView({
         <img src={card.imageUrl} alt={card.title || ''} onClick={onOpenDetail} style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', flexShrink: 0, cursor: 'pointer', background: '#0a0a14' }} />
       )}
 
-      {/* content region — scrolls within the card if it would exceed the fixed slot */}
-      <div style={{ padding: '0.9rem 1rem 1rem', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+      {/* content region — scrolls within the card's fixed frame */}
+      <div style={{ padding: '0.9rem 1rem 0.6rem', flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
         {card.eyebrow && (
           <div style={{ fontSize: '0.56rem', letterSpacing: '0.14em', fontWeight: 700, color: accent, marginBottom: 6, textTransform: 'uppercase' }}>{card.eyebrow}</div>
         )}
@@ -390,13 +404,23 @@ function CardView({
           <h2 onClick={onOpenDetail} style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--lcars-amber)', lineHeight: 1.25, cursor: card.detailHref ? 'pointer' : 'default' }}>{card.title}</h2>
         )}
         {card.body && (
-          // No line-clamp — a long response reads fully and SCROLLS within the
-          // card's content region (the fixed slot keeps the layout stable).
-          <p style={{ marginTop: card.title ? 6 : 0, fontSize: '0.82rem', lineHeight: 1.5, color: '#cdd6f4', whiteSpace: 'pre-wrap' }}>{card.body}</p>
+          // The same renderer the chat thread uses, so a reply on the stage reads
+          // exactly like a reply in the thread — **bold** is bold, lists are
+          // lists, links are tappable. It was a raw <p>, so LEO's markdown
+          // arrived as literal asterisks. No collapse: this region scrolls.
+          <div style={{ marginTop: card.title ? 6 : 0, fontSize: '0.82rem', lineHeight: 1.5, color: '#cdd6f4' }}>
+            <ChatMarkdown text={card.body} collapse={false} />
+          </div>
         )}
 
-        {/* actions */}
-        <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+      </div>
+
+      {/* Action bar — PINNED under the scroll region. It used to sit at the end
+          of the scrolling content, which put LISTEN below the fold of a long
+          reply: the one control you want for a long answer was the one you had
+          to read the whole answer to reach. */}
+      <div style={{ flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.07)', padding: '0.6rem 1rem 0.7rem' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {primary && (
             <button
               type="button"
