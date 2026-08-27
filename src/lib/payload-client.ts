@@ -289,8 +289,9 @@ export const listSpaces = () => {
   // `tenantSlug` and no `tenantId`, so the scope clause came out empty and the
   // Spaces view listed all 44 spaces on the node instead of the portal's 2.
   const scope = tenantScopeClause()
-  // cache-first: paint last-known spaces instantly on revisit, revalidate behind.
-  return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`, { cacheMode: 'cache-first' })
+  // ponytail: network-first — see listMyPortals. A stale space list hid newly
+  // joined rooms until a force-close; cache still covers the offline case.
+  return payloadFetch<PayloadList<any>>(`/api/spaces?limit=100&depth=1${scope}`)
 }
 
 export const listPosts = () =>

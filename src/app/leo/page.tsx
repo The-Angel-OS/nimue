@@ -20,6 +20,9 @@ export default function LeoRedirect() {
     let cancelled = false
     ;(async () => {
       try {
+        // ponytail: read the query off location, not useSearchParams — this page
+        // is statically exported and the hook forces a Suspense boundary.
+        const draft = new URLSearchParams(window.location.search).get('draft') || ''
         await hydrateToken().catch(() => {})
         const ch = await resolveLeoChannel()
         if (cancelled) return
@@ -31,7 +34,8 @@ export default function LeoRedirect() {
             `&space_name=${encodeURIComponent('Direct Messages')}` +
             // Reserved: reached only via the delta button, so /chat must not persist
             // it as the RESUME channel (see chat page `reserved`).
-            `&reserved=1`
+            `&reserved=1` +
+            (draft ? `&draft=${encodeURIComponent(draft)}` : '')
           router.replace(q)
         } else {
           setNote('Sign in to talk to Leo.')

@@ -63,7 +63,9 @@ function ChatInner() {
   const reserved = sp.get('reserved') === '1'
 
   const [msgs, setMsgs] = useState<ChannelMsg[]>([])
-  const [input, setInput] = useState('')
+  // ?draft= prefills the composer — how a link elsewhere in the app can hand
+  // Leo an opening line (e.g. "I would like my own portal." from /portals).
+  const [input, setInput] = useState(sp.get('draft') || '')
   // Auto-growing composer: the box expands with content up to a cap, then scrolls
   // (modern chat behavior). taRef + autosize() reset height to content on every
   // change — including programmatic ones (send clears it, dictation fills it).

@@ -69,6 +69,14 @@ export async function hasAdvancedPermissions(): Promise<boolean> {
   return roles.some((r) => SUPER_ROLES.includes(r))
 }
 
+/**
+ * ponytail: NETWORK-FIRST on purpose. cache-first served the stored copy and
+ * threw the revalidated result away (payload-client.ts) — nothing re-rendered —
+ * so a portal you were just invited to, or one Leo just commissioned for you,
+ * stayed invisible until the app was force-closed. That was the 260827
+ * identity-refresh bug. These are tiny queries; network-first still falls back
+ * to the cache when offline, so nothing is lost but the staleness.
+ */
 export async function listMyPortals(): Promise<MyPortal[]> {
   const me = await getMe()
   if (!me) return []
@@ -84,7 +92,7 @@ export async function listMyPortals(): Promise<MyPortal[]> {
   if (isSuper) {
     // Mirror the dashboard: super_admins roam ALL tenants on this node, with or
     // without an explicit membership row.
-    const r = await payloadFetch<{ docs: any[] }>('/api/tenants?limit=200&depth=0', { cacheMode: 'cache-first' })
+    const r = await payloadFetch<{ docs: any[] }>('/api/tenants?limit=200&depth=0')
     for (const t of (r.data as any)?.docs ?? []) {
       const ent = mapTenantToEnterprise(t, node)
       if (ent) add({ ...ent, role: 'super_admin' })
@@ -93,7 +101,6 @@ export async function listMyPortals(): Promise<MyPortal[]> {
     const r = await payloadFetch<{ docs: any[] }>(
       `/api/tenant-memberships?where[user][equals]=${encodeURIComponent(String(me.id))}` +
         `&where[status][in]=active,pending&depth=2&limit=100`,
-      { cacheMode: 'cache-first' },
     )
     for (const m of (r.data as any)?.docs ?? []) {
       const tenant = m?.tenant

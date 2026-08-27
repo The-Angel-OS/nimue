@@ -46,7 +46,6 @@ export interface ChannelHistory {
 export async function listChannels(spaceId: string): Promise<Channel[]> {
   const r = await payloadFetch<{ docs: any[] }>(
     `/api/channels?where[space][equals]=${encodeURIComponent(spaceId)}&where[type][not_equals]=dm&sort=name&limit=50`,
-    { cacheMode: 'cache-first' },
   )
   const docs = (r.data as any)?.docs ?? []
   return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type, spaceId: String(spaceId) }))
@@ -60,7 +59,6 @@ export async function listChannels(spaceId: string): Promise<Channel[]> {
 export async function listDirectMessages(spaceId: string): Promise<Channel[]> {
   const r = await payloadFetch<{ docs: any[] }>(
     `/api/channels?where[space][equals]=${encodeURIComponent(spaceId)}&where[type][equals]=dm&sort=name&limit=50`,
-    { cacheMode: 'cache-first' },
   )
   const docs = (r.data as any)?.docs ?? []
   return docs.map((d: any) => ({ id: String(d.id), slug: String(d.slug), name: d.name || d.slug, type: d.type, spaceId: String(spaceId) }))
@@ -82,7 +80,7 @@ export async function listMyDms(): Promise<Channel[]> {
     `/api/channels?where[type][equals]=dm&where[members][in]=${encodeURIComponent(String(me.id))}` +
     (tenantId != null ? `&where[tenant][equals]=${encodeURIComponent(String(tenantId))}` : '') +
     `&sort=-updatedAt&limit=50`
-  const r = await payloadFetch<{ docs: any[] }>(q, { cacheMode: 'cache-first' })
+  const r = await payloadFetch<{ docs: any[] }>(q)
   const docs = (r.data as any)?.docs ?? []
   return docs.map((d: any) => ({
     id: String(d.id),
