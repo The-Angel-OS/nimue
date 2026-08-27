@@ -20,6 +20,7 @@ import { ReadAlong } from '@/components/ReadAlong'
 import { getWorkPosition, setWorkPosition } from '@/lib/workProgress'
 import { ZoomImage } from '@/components/Lightbox'
 import { PortalRibbon } from '@/components/PortalRibbon'
+import { chipLabel } from '@/lib/chipLabel'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
 
@@ -101,7 +102,7 @@ function Chips({ items, activeIdx, onPick }: { items: string[]; activeIdx: numbe
               cursor: 'pointer',
             }}
           >
-            {label}
+            {chipLabel(label)}
           </button>
         )
       })}
@@ -216,8 +217,8 @@ function DocumentReader({ work, activeDocId, onSelect }: { work: WorkDetail; act
       )}
 
       <ReaderNav
-        prevLabel={prev?.title}
-        nextLabel={next?.title}
+        prevLabel={prev ? chipLabel(prev.title, 32) : undefined}
+        nextLabel={next ? chipLabel(next.title, 32) : undefined}
         position={idx >= 0 ? `${idx + 1} / ${docs.length}` : undefined}
         onPrev={() => prev && onSelect(prev.id)}
         onNext={() => next && onSelect(next.id)}
