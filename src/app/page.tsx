@@ -354,7 +354,17 @@ export default function BridgePage() {
       {/* Language chooser — sets the read-aloud voice language (translation later). */}
       <LanguageChooser />
 
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: 7, width: 'min(88vw, 460px)' }}>
+      {/* One column on a phone, two on a tablet. auto-fit + a 300px floor does the
+          switch with no breakpoint: at 88vw on a handset only one track fits, so the
+          phone layout is byte-identical to before. */}
+      <nav
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gap: 7,
+          width: 'min(92vw, 760px)',
+        }}
+      >
         {lastChannel && !lastChannel.includes('reserved=1') && (
           <Link
             href={lastChannel}
@@ -513,7 +523,7 @@ export default function BridgePage() {
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
           ACTIVITY LOG
         </Link>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>
           <Link
             href="/login"
             style={{
