@@ -20,8 +20,8 @@ import {
   type LogStore,
   type LogEntry,
   type Submitter,
-  type TriagePolicy,
-} from '@angel-os/brain'
+} from './spine/messageLog'
+import type { TriagePolicy } from './spine/triage'
 import { eq, desc } from 'drizzle-orm'
 import { apiFetch } from './payload-client'
 import { getDrizzle } from './db/client'

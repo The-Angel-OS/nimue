@@ -11,9 +11,9 @@
  * See docs/EVENT_LOOP.md for the full design.
  */
 import { Preferences } from '@capacitor/preferences'
-import { EventLoop, type EventStore, type AppEvent, type NewEvent } from '@angel-os/brain'
+import { EventLoop, type EventStore, type AppEvent, type NewEvent } from './spine/loop'
 
-export type { AppEvent, NewEvent } from '@angel-os/brain'
+export type { AppEvent, NewEvent } from './spine/loop'
 
 const KEY = 'nimue.eventlog'
 

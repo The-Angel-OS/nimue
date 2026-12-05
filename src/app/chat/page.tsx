@@ -9,7 +9,6 @@ import { uploadMedia, uploadMediaDirect, pickPhotos, pickVideo, MAX_CLIP_BYTES }
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
 import '@/lib/reflexes'
-import { installCortex } from '@/lib/cortex'
 import { getMe } from '@/lib/auth'
 import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages, MsgVideos } from '@/components/MsgImage'
@@ -322,7 +321,6 @@ function ChatInner() {
       meRef.current = id
       setMeId(id)
     })
-    installCortex() // wake Nimue's cortex (borrowed mind) — idempotent, post-auth
     ensureNotifPermission() // ask once so backgrounded new-message alerts can fire
     if (!spaceId || !channelSlug) return
     // Small initial window (5) for a fast open; scroll up loads older pages.

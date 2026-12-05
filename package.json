@@ -16,7 +16,6 @@
     "cap:open": "npx cap open android"
   },
   "dependencies": {
-    "@angel-os/brain": "file:../angel-brain",
     "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor-community/sqlite": "^7.0.3",
     "@capacitor-community/text-to-speech": "^6.1.0",
