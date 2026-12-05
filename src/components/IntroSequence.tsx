@@ -46,9 +46,9 @@ const CAPABILITIES: Capability[] = [
     color: 'var(--lcars-peach)',
   },
   {
-    glyph: '🌐',
-    title: 'The Federation',
-    caption: 'Browse the endeavors across the network — ministries, shops, missions. Visit any of them as a guest.',
+    glyph: '📺',
+    title: 'Posts & Videos',
+    caption: 'Watch portal YouTube videos, read articles, and scan timestamped transcripts — all in one clean feed.',
     color: 'var(--lcars-blue)',
   },
   {

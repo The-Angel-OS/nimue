@@ -153,7 +153,7 @@ function ReaderInner() {
 
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 0 3rem' }}>
-      <PortalRibbon backHref="/works" />
+      <PortalRibbon backHref="/works" backLabel="LIBRARY" />
 
       {loading ? (
         <p style={{ padding: '1rem', fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)' }}>⟳ RETRIEVING WORK…</p>

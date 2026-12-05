@@ -1,31 +1,43 @@
 'use client'
 
 /**
- * PortalRibbon — safe-area-aware top chrome: the LCARS accent bars sit BELOW the
- * Android system tray (env(safe-area-inset-top)), and a thin ribbon under them
- * shows the portal you're currently attached to + a tap-to-switch affordance.
- *
- * Discord parallel: this is the "which server am I in" header. It's the always-on
- * readout for the current portal (and, once favorites land, your home portal),
- * and the fix for the LCARS bars being obscured by the status tray.
+ * PortalRibbon — safe-area-aware top chrome with distinct UP, HOME, and
+ * Portal Switcher buttons, plus native Android hardware Back button handling.
  */
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getFavoritePortal } from '@/lib/portals'
-import { setCurrentEnterprise } from '@/lib/payload-client'
 
-export function PortalRibbon({ backHref }: { backHref?: string }) {
+export interface PortalRibbonProps {
+  /** Parent route in the navigational hierarchy (e.g. "/spaces", "/works", "/posts"). */
+  backHref?: string
+  /** Short uppercase label for the Up button (defaults to "UP"). */
+  backLabel?: string
+  /** Optional custom Up handler (e.g. closing zoomed media back to grid). */
+  onBack?: () => void
+  /** Hide the Home button when already at root (rare). */
+  hideHome?: boolean
+}
+
+export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRibbonProps) {
   const router = useRouter()
   const [name, setName] = useState<string>('')
   const [host, setHost] = useState<string>('')
 
-  // Home button: switch to your chosen home portal (if one is set), then land on
-  // HOME — the Card Stage / Primer surface (`/`), NOT the portal's raw spaces
-  // list. "A link back to Nimue is always Home" (Ken 260713); the ⌂ was wrongly
-  // dropping you at the same portal's /spaces.
+  const showUp = Boolean(onBack || (backHref && backHref !== '/'))
+
+  function goUp() {
+    if (onBack) {
+      onBack()
+      return
+    }
+    if (backHref) {
+      router.push(backHref)
+      return
+    }
+    router.push('/')
+  }
+
   function goHome() {
-    const fav = getFavoritePortal()
-    if (fav) setCurrentEnterprise(fav)
     router.push('/')
   }
 
@@ -43,6 +55,35 @@ export function PortalRibbon({ backHref }: { backHref?: string }) {
       .catch(() => {})
   }, [])
 
+  // Wire native Android hardware / gesture Back button to step Up cleanly
+  // instead of exiting the app from sub-screens.
+  useEffect(() => {
+    let removeListener: (() => void) | undefined
+    import('@capacitor/app')
+      .then(({ App }) =>
+        App.addListener('backButton', () => {
+          if (onBack) {
+            onBack()
+          } else if (backHref) {
+            router.push(backHref)
+          } else {
+            router.push('/')
+          }
+        }),
+      )
+      .then((handle) => {
+        removeListener = () => {
+          void handle.remove()
+        }
+      })
+      .catch(() => {
+        /* running on web — ignore */
+      })
+    return () => {
+      removeListener?.()
+    }
+  }, [backHref, onBack, router])
+
   return (
     <div
       style={{
@@ -51,83 +92,116 @@ export function PortalRibbon({ backHref }: { backHref?: string }) {
         left: 0,
         right: 0,
         zIndex: 30,
-        paddingTop: 'env(safe-area-inset-top)', // clear the status tray
-        background: 'linear-gradient(to bottom, rgba(10,10,20,0.96), rgba(10,10,20,0.82))',
-        backdropFilter: 'blur(6px)',
+        paddingTop: 'env(safe-area-inset-top)',
+        background: 'linear-gradient(to bottom, rgba(10,10,20,0.97), rgba(10,10,20,0.88))',
+        backdropFilter: 'blur(8px)',
+        borderBottom: '1px solid rgba(153,204,255,0.10)',
       }}
     >
-      {/* LCARS accent bars — now BELOW the tray, not fighting it */}
+      {/* LCARS accent bars — below Android status tray */}
       <div style={{ display: 'flex', gap: 4, padding: '0 8px' }}>
-        <div style={{ width: 64, height: 12, borderRadius: '0 0 0 12px', background: 'var(--lcars-amber)' }} />
-        <div style={{ flex: 1, height: 12, background: 'rgba(245,166,35,0.10)' }} />
-        <div style={{ width: 28, height: 12, background: 'var(--lcars-blue-deep)' }} />
-        <div style={{ width: 44, height: 12, borderRadius: '0 0 12px 0', background: 'var(--lcars-lavender)' }} />
+        <div style={{ width: 64, height: 10, borderRadius: '0 0 0 10px', background: 'var(--lcars-amber)' }} />
+        <div style={{ flex: 1, height: 10, background: 'rgba(245,166,35,0.10)' }} />
+        <div style={{ width: 28, height: 10, background: 'var(--lcars-blue-deep)' }} />
+        <div style={{ width: 44, height: 10, borderRadius: '0 0 10px 0', background: 'var(--lcars-lavender)' }} />
       </div>
 
-      {/* Portal readout ribbon — tap to switch portals */}
-      <button
-        type="button"
-        onClick={() => router.push('/portals')}
-        aria-label={`Attached to ${name} — tap to switch portal`}
+      {/* 3-zone nav bar: [‹ UP] [⌂ HOME] | [⇄ Portal ▾] */}
+      <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
-          width: '100%',
-          padding: '0.3rem 0.9rem 0.4rem',
-          border: 'none',
-          background: 'transparent',
-          cursor: 'pointer',
-          WebkitTapHighlightColor: 'transparent',
+          gap: 6,
+          padding: '0.28rem 0.65rem 0.36rem',
         }}
       >
-        {backHref && (
-          <span
-            onClick={(e) => {
-              e.stopPropagation()
-              router.push(backHref)
-            }}
-            style={{ color: 'var(--lcars-blue)', fontSize: '0.7rem', letterSpacing: '0.1em', paddingRight: 2 }}
+        {showUp && (
+          <button
+            type="button"
+            onClick={goUp}
+            aria-label={backLabel ? `Up to ${backLabel}` : 'Go up'}
+            style={navPill('var(--lcars-blue)', 'rgba(153,204,255,0.28)')}
           >
-            ‹
-          </span>
+            <span aria-hidden="true">‹</span>
+            <span>{backLabel || 'UP'}</span>
+          </button>
         )}
-        {/* Home — jump to your home portal (Discord-style). */}
-        <span
-          onClick={(e) => {
-            e.stopPropagation()
-            goHome()
-          }}
-          title="Go to your home portal"
-          style={{ color: 'var(--lcars-amber)', fontSize: '0.85rem', paddingRight: 2 }}
-        >
-          ⌂
-        </span>
-        <span style={{ color: 'var(--lcars-green)', fontSize: '0.7rem' }}>⇄</span>
-        <span
+
+        {!hideHome && (
+          <button
+            type="button"
+            onClick={goHome}
+            aria-label="Go to Home"
+            style={navPill('var(--lcars-amber)', 'rgba(245,166,35,0.34)')}
+          >
+            <span aria-hidden="true" style={{ fontSize: '0.82rem', lineHeight: 1 }}>⌂</span>
+            <span>HOME</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => router.push('/portals')}
+          aria-label={`Attached to ${name} — tap to switch portal`}
           style={{
             flex: 1,
-            textAlign: 'left',
-            fontSize: '0.62rem',
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            color: 'var(--lcars-blue)',
-            fontWeight: 700,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            minWidth: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 6,
+            padding: '0.28rem 0.5rem',
+            borderRadius: 999,
+            border: '1px solid rgba(34,204,136,0.20)',
+            background: 'rgba(17,17,34,0.55)',
+            cursor: 'pointer',
+            WebkitTapHighlightColor: 'transparent',
           }}
         >
-          {name || '…'}
-          {host && (
-            <span style={{ color: 'var(--lcars-text-muted)', fontWeight: 400, letterSpacing: '0.06em', textTransform: 'none' }}>
-              {'  ·  '}
-              {host}
-            </span>
-          )}
-        </span>
-        <span style={{ fontSize: '0.55rem', letterSpacing: '0.14em', color: 'var(--lcars-text-muted)' }}>SWITCH ▾</span>
-      </button>
+          <span style={{ color: 'var(--lcars-green)', fontSize: '0.68rem', flexShrink: 0 }}>⇄</span>
+          <span
+            style={{
+              fontSize: '0.58rem',
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              color: 'var(--lcars-blue)',
+              fontWeight: 700,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {name || '…'}
+            {host && !showUp && (
+              <span style={{ color: 'var(--lcars-text-muted)', fontWeight: 400, letterSpacing: '0.04em', textTransform: 'none' }}>
+                {' · '}
+                {host}
+              </span>
+            )}
+          </span>
+          <span style={{ fontSize: '0.55rem', color: 'var(--lcars-text-muted)', flexShrink: 0 }}>▾</span>
+        </button>
+      </div>
     </div>
   )
+}
+
+function navPill(color: string, borderColor: string): React.CSSProperties {
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '0.3rem 0.6rem',
+    minHeight: 30,
+    borderRadius: 999,
+    border: `1px solid ${borderColor}`,
+    background: 'rgba(17,17,34,0.72)',
+    color,
+    fontSize: '0.58rem',
+    fontWeight: 700,
+    letterSpacing: '0.12em',
+    cursor: 'pointer',
+    flexShrink: 0,
+    WebkitTapHighlightColor: 'transparent',
+  }
 }

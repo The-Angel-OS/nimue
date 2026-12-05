@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { listSpaces, getCurrentEnterprise } from '@/lib/payload-client'
 import { listChannels, type Channel } from '@/lib/channels'
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
@@ -83,13 +84,10 @@ export default function BrowsePage() {
   }
 
   return (
-    <main style={{ minHeight: '100dvh', padding: '2.5rem 1rem 2rem' }}>
-      {railTop}
+    <main style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
+      <PortalRibbon backHref="/" />
       <header style={{ marginBottom: '0.75rem' }}>
-        <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ HOME
-        </Link>
-        <p style={{ marginTop: 6, fontSize: '0.55rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
+        <p style={{ fontSize: '0.55rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
           {entName}
         </p>
       </header>

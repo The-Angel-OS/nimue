@@ -650,8 +650,11 @@ function ChatInner() {
   }
 
   return (
-    <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(3.6rem + env(safe-area-inset-top))' }}>
-      <PortalRibbon />
+    <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(4.1rem + env(safe-area-inset-top))' }}>
+      <PortalRibbon
+        backHref={spaceId ? `/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}` : '/spaces'}
+        backLabel="CHANNELS"
+      />
       <header style={{ padding: '0 1rem 0.5rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0 }}>
           <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>

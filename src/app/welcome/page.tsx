@@ -82,9 +82,9 @@ export default function WelcomePage() {
         }]
       : []),
     {
-      href: '/enterprises',
-      title: 'THE FEDERATION',
-      caption: 'Browse the endeavors on this network — ministries, shops, missions. Visit any of them as a guest.',
+      href: '/posts',
+      title: 'POSTS & VIDEOS',
+      caption: 'Watch videos, read articles, and browse searchable transcripts from this portal.',
       color: 'var(--lcars-blue)',
     },
   ]

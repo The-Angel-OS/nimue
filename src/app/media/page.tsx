@@ -1,17 +1,18 @@
 'use client'
 
 /**
- * Media viewer — swipeable gallery of the endeavor's images (Core-viewer parity).
+ * Media Gallery — works for both the portal's full Media library (/media)
+ * AND channel-scoped media (/media?space=...&channel=...).
  *
- * Loads the active enterprise's Media collection and shows one image full-bleed;
- * swipe left/right (or tap the edges / arrow keys) to page prev/next. Adjacent
- * images are preloaded so paging is instant. This is the foundation the Wear
- * variant will reuse to cycle a channel's media.
+ * Supports:
+ *   - Grid View (default): fast thumbnail grid so you can scan all images at once
+ *   - Zoomed View: full-bleed swipe / prev-next viewer with neighbor preloading
+ *   - PortalRibbon: dedicated Up (‹ GRID / ‹ #channel) + Home (⌂ HOME) + Android Back
  */
-import { Suspense, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { listImages, listChannelImages, type MediaImage } from '@/lib/media'
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 function MediaViewer() {
   const sp = useSearchParams()
@@ -21,12 +22,13 @@ function MediaViewer() {
   const scoped = !!(spaceId && channelSlug)
 
   const [images, setImages] = useState<MediaImage[] | null>(null)
+  const [mode, setMode] = useState<'grid' | 'zoom'>('grid')
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const touchX = useRef<number | null>(null)
 
   useEffect(() => {
-    const load = scoped ? listChannelImages(spaceId, channelSlug, 60) : listImages(80)
+    const load = scoped ? listChannelImages(spaceId, channelSlug, 80) : listImages(100)
     load
       .then(setImages)
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
@@ -35,9 +37,9 @@ function MediaViewer() {
   const count = images?.length ?? 0
   const go = (dir: 1 | -1) => setI((n) => (count ? (n + dir + count) % count : 0))
 
-  // Preload the neighbours so a swipe shows instantly.
+  // Preload neighbours when zoomed so swipes feel instant.
   useEffect(() => {
-    if (!images || !count) return
+    if (mode !== 'zoom' || !images || !count) return
     for (const d of [1, -1]) {
       const url = images[(i + d + count) % count]?.url
       if (url) {
@@ -45,17 +47,19 @@ function MediaViewer() {
         img.src = url
       }
     }
-  }, [i, images, count])
+  }, [mode, i, images, count])
 
   useEffect(() => {
+    if (mode !== 'zoom') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') go(1)
       else if (e.key === 'ArrowLeft') go(-1)
+      else if (e.key === 'Escape') setMode('grid')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count])
+  }, [mode, count])
 
   function onTouchStart(e: React.TouchEvent) {
     touchX.current = e.touches[0]?.clientX ?? null
@@ -64,86 +68,200 @@ function MediaViewer() {
     if (touchX.current == null) return
     const dx = (e.changedTouches[0]?.clientX ?? touchX.current) - touchX.current
     touchX.current = null
-    if (Math.abs(dx) > 45) go(dx < 0 ? 1 : -1) // swipe left → next
+    if (Math.abs(dx) > 45) go(dx < 0 ? 1 : -1)
   }
+
+  const channelHref = scoped
+    ? `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}`
+    : '/'
 
   const cur = images?.[i]
 
   return (
-    <main style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: '#05050b' }}>
-      {/* Top bar */}
+    <main
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        flexDirection: 'column',
+        background: '#05050b',
+        paddingTop: 'calc(4.1rem + env(safe-area-inset-top))',
+      }}
+    >
+      <PortalRibbon
+        backHref={mode === 'zoom' ? undefined : channelHref}
+        backLabel={mode === 'zoom' ? 'GRID' : scoped ? `#${channelName.slice(0, 12)}` : undefined}
+        onBack={mode === 'zoom' ? () => setMode('grid') : undefined}
+      />
+
+      {/* Sub-header: context title + Grid/Zoomed switcher */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: 'calc(0.5rem + env(safe-area-inset-top)) 0.9rem 0.5rem',
+          padding: '0.45rem 0.9rem 0.55rem',
           gap: 8,
+          borderBottom: '1px solid rgba(153,204,255,0.10)',
         }}
       >
-        <Link
-          href={scoped ? `/chat?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}` : '/'}
-          style={{ color: 'var(--lcars-amber)', fontSize: '0.7rem', letterSpacing: '0.16em', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55%' }}
-        >
-          ← {scoped ? `#${channelName}` : 'HOME'}
-        </Link>
-        <span style={{ fontSize: '0.62rem', letterSpacing: '0.18em', color: 'var(--lcars-blue)' }}>
-          {count ? `${i + 1} / ${count}` : 'MEDIA'}
-        </span>
-      </div>
-
-      {/* Stage */}
-      <div
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-        style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', userSelect: 'none' }}
-      >
-        {err && <p style={{ color: 'var(--lcars-red)', fontSize: '0.72rem', padding: '1rem' }}>{err}</p>}
-        {!err && images === null && (
-          <p style={{ color: 'var(--lcars-text-muted)', fontSize: '0.72rem', letterSpacing: '0.14em' }}>LOADING MEDIA…</p>
-        )}
-        {!err && images && count === 0 && (
-          <p style={{ color: 'var(--lcars-text-muted)', fontSize: '0.72rem', letterSpacing: '0.14em', padding: '1rem', textAlign: 'center' }}>
-            No images {scoped ? 'in this channel' : "in this endeavor's library"} yet.
-          </p>
-        )}
-        {cur && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={cur.id}
-            src={cur.url}
-            alt={cur.alt || cur.filename || 'image'}
-            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', animation: 'lcars-fade-up 240ms ease-out both' }}
-          />
-        )}
-
-        {/* Tap zones + arrows (also work with a mouse in dev) */}
-        {count > 1 && (
-          <>
-            <button type="button" aria-label="Previous" onClick={() => go(-1)}
-              style={{ ...edgeBtn, left: 0 }}>
-              <span style={arrow}>‹</span>
-            </button>
-            <button type="button" aria-label="Next" onClick={() => go(1)}
-              style={{ ...edgeBtn, right: 0 }}>
-              <span style={arrow}>›</span>
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* Caption */}
-      {cur && (
-        <div style={{ padding: '0.5rem 1rem calc(0.7rem + env(safe-area-inset-bottom))', textAlign: 'center' }}>
-          <p style={{ fontSize: '0.66rem', color: 'var(--lcars-text, #e8e8f0)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {cur.alt || cur.filename || 'Untitled'}
-          </p>
-          {cur.createdAt && (
-            <p style={{ fontSize: '0.54rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)', marginTop: 2 }}>
-              {new Date(cur.createdAt).toLocaleDateString()}
-            </p>
-          )}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.16em', color: 'var(--lcars-peach)', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {scoped ? `#${channelName} MEDIA` : 'MEDIA GALLERY'}
+          </div>
+          <div style={{ fontSize: '0.56rem', letterSpacing: '0.14em', color: 'var(--lcars-blue)', marginTop: 2 }}>
+            {count ? (mode === 'zoom' ? `${i + 1} / ${count}` : `${count} PHOTO${count === 1 ? '' : 'S'}`) : 'MEDIA'}
+          </div>
         </div>
+
+        {count > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setMode('grid')}
+              style={modeBtn(mode === 'grid')}
+            >
+              ⊞ GRID
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('zoom')}
+              style={modeBtn(mode === 'zoom')}
+            >
+              ⤢ ZOOM
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* States */}
+      {err && <p style={{ color: 'var(--lcars-red)', fontSize: '0.78rem', padding: '1rem' }}>{err}</p>}
+      {!err && images === null && (
+        <p style={{ color: 'var(--lcars-text-muted)', fontSize: '0.72rem', letterSpacing: '0.14em', padding: '1.2rem' }}>
+          LOADING MEDIA…
+        </p>
+      )}
+      {!err && images && count === 0 && (
+        <p style={{ color: 'var(--lcars-text-muted)', fontSize: '0.76rem', letterSpacing: '0.12em', padding: '1.5rem 1rem', textAlign: 'center' }}>
+          No images {scoped ? 'in this channel' : "in this portal's library"} yet.
+        </p>
+      )}
+
+      {/* GRID VIEW */}
+      {!err && images && count > 0 && mode === 'grid' && (
+        <div
+          style={{
+            padding: '0.65rem 0.65rem calc(1.5rem + env(safe-area-inset-bottom))',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+            gap: 6,
+          }}
+        >
+          {images.map((img, idx) => (
+            <button
+              key={img.id || idx}
+              type="button"
+              onClick={() => {
+                setI(idx)
+                setMode('zoom')
+              }}
+              aria-label={img.alt || img.filename || `Photo ${idx + 1}`}
+              style={{
+                position: 'relative',
+                aspectRatio: '1 / 1',
+                padding: 0,
+                borderRadius: 10,
+                overflow: 'hidden',
+                border: idx === i ? '2px solid var(--lcars-amber)' : '1px solid rgba(153,204,255,0.16)',
+                background: '#0e0e1c',
+                cursor: 'pointer',
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={img.url}
+                alt={img.alt || img.filename || 'photo'}
+                loading="lazy"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
+              {img.createdAt && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    left: 4,
+                    bottom: 4,
+                    padding: '0.1rem 0.35rem',
+                    borderRadius: 6,
+                    background: 'rgba(5,5,11,0.72)',
+                    color: '#d8e0ff',
+                    fontSize: '0.5rem',
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  {new Date(img.createdAt).toLocaleDateString()}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ZOOMED SWIPE STAGE */}
+      {!err && images && count > 0 && mode === 'zoom' && (
+        <>
+          <div
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
+            style={{
+              position: 'relative',
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+              userSelect: 'none',
+              padding: '0.5rem',
+            }}
+          >
+            {cur && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={cur.id}
+                src={cur.url}
+                alt={cur.alt || cur.filename || 'image'}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: 'calc(100dvh - 11rem)',
+                  objectFit: 'contain',
+                  animation: 'lcars-fade-up 220ms ease-out both',
+                }}
+              />
+            )}
+
+            {count > 1 && (
+              <>
+                <button type="button" aria-label="Previous" onClick={() => go(-1)} style={{ ...edgeBtn, left: 0 }}>
+                  <span style={arrow}>‹</span>
+                </button>
+                <button type="button" aria-label="Next" onClick={() => go(1)} style={{ ...edgeBtn, right: 0 }}>
+                  <span style={arrow}>›</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          {cur && (
+            <div style={{ padding: '0.5rem 1rem calc(0.8rem + env(safe-area-inset-bottom))', textAlign: 'center' }}>
+              <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text, #e8e8f0)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {cur.alt || cur.filename || 'Untitled'}
+              </p>
+              {cur.createdAt && (
+                <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)', marginTop: 2 }}>
+                  {new Date(cur.createdAt).toLocaleDateString()}
+                </p>
+              )}
+            </div>
+          )}
+        </>
       )}
     </main>
   )
@@ -157,22 +275,38 @@ export default function MediaViewerPage() {
   )
 }
 
+function modeBtn(active: boolean): React.CSSProperties {
+  return {
+    padding: '0.28rem 0.65rem',
+    borderRadius: 999,
+    fontSize: '0.58rem',
+    fontWeight: 700,
+    letterSpacing: '0.12em',
+    border: `1px solid ${active ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.28)'}`,
+    background: active ? 'var(--lcars-amber)' : 'rgba(17,17,34,0.7)',
+    color: active ? '#0a0a14' : 'var(--lcars-blue)',
+    cursor: 'pointer',
+    WebkitTapHighlightColor: 'transparent',
+  }
+}
+
 const edgeBtn: React.CSSProperties = {
   position: 'absolute',
   top: 0,
   bottom: 0,
-  width: '28%',
+  width: '26%',
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'center',
   background: 'transparent',
   border: 'none',
   cursor: 'pointer',
   WebkitTapHighlightColor: 'transparent',
 }
 const arrow: React.CSSProperties = {
-  color: 'rgba(255,255,255,0.5)',
+  color: 'rgba(255,255,255,0.55)',
   fontSize: '2.4rem',
   lineHeight: 1,
   padding: '0 0.4rem',
-  textShadow: '0 0 8px rgba(0,0,0,0.6)',
+  textShadow: '0 0 8px rgba(0,0,0,0.65)',
 }

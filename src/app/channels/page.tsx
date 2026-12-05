@@ -131,7 +131,7 @@ function ChannelsInner() {
 
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
-      <PortalRibbon backHref="/spaces" />
+      <PortalRibbon backHref="/spaces" backLabel="SPACES" />
       <header style={{ marginBottom: '1rem' }}>
         <Link href="/spaces" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
           ‹ SPACES

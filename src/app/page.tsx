@@ -347,7 +347,7 @@ export default function BridgePage() {
             {conn.host}
           </span>
         ) : (
-          <span>No endeavor connected</span>
+          <span>No portal connected</span>
         )}
       </div>
 
@@ -405,11 +405,8 @@ export default function BridgePage() {
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
           TALK TO LEO
         </Link>
-        {/* 260827: ungated. Hiding the finder from everyone but super_admins
-            meant a normal user had no join door at all. */}
-        {(
         <Link
-          href="/enterprises"
+          href="/posts"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -425,9 +422,8 @@ export default function BridgePage() {
           }}
         >
           <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          FIND ENTERPRISE
+          POSTS &amp; VIDEOS
         </Link>
-        )}
         <Link
           href="/portals"
           style={{

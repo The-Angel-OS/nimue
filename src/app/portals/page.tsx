@@ -183,9 +183,14 @@ export default function PortalsPage() {
         <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-green)' }}>⟳ LOADING MEMBERSHIPS…</p>
       ) : portals.length === 0 ? (
         <div style={{ border: '1px solid rgba(34,204,136,0.15)', borderRadius: 12, padding: '1.25rem', fontSize: '0.78rem', color: 'var(--lcars-text-muted)' }}>
-          No portal memberships on this node.
+          No portal memberships yet.
           <div style={{ marginTop: 12 }}>
-            <Link href="/enterprises" style={{ color: 'var(--lcars-lavender)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}>› FIND AN ENTERPRISE TO JOIN</Link>
+            <Link
+              href={`/leo?draft=${encodeURIComponent('I would like my own portal.')}`}
+              style={{ color: 'var(--lcars-lavender)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}
+            >
+              › START YOUR OWN PORTAL
+            </Link>
           </div>
         </div>
       ) : (
@@ -228,7 +233,6 @@ export default function PortalsPage() {
           said so. */}
       {authed && portals != null && (
         <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Link href="/enterprises" style={doorLink}>› FIND AN ENTERPRISE TO JOIN</Link>
           <Link
             href={`/leo?draft=${encodeURIComponent('I would like my own portal.')}`}
             style={doorLink}

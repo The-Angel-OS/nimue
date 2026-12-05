@@ -1,8 +1,8 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { readEvents, subscribe, type AppEvent } from '@/lib/events'
+import { PortalRibbon } from '@/components/PortalRibbon'
 
 const railTop = (
   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 4, padding: 8, zIndex: 10 }}>
@@ -37,14 +37,11 @@ export default function ActivityPage() {
   const inFlight = events?.filter((e) => e.status === 'syncing').length ?? 0
 
   return (
-    <main style={{ minHeight: '100dvh', padding: '2.5rem 1rem 2rem' }}>
-      {railTop}
+    <main style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
+      <PortalRibbon backHref="/" />
 
       <header style={{ marginBottom: '1rem' }}>
-        <Link href="/" style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-          ‹ HOME
-        </Link>
-        <h1 style={{ marginTop: 6, fontSize: '1.6rem', letterSpacing: '0.2em', fontWeight: 700, color: 'var(--lcars-blue)', textShadow: '0 0 14px rgba(153,204,255,0.3)' }}>
+        <h1 style={{ fontSize: '1.6rem', letterSpacing: '0.2em', fontWeight: 700, color: 'var(--lcars-blue)', textShadow: '0 0 14px rgba(153,204,255,0.3)' }}>
           ACTIVITY LOG
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.6rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
