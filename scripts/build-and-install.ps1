@@ -58,7 +58,7 @@ try {
   }
   if ($target) {
     & $adb connect $target
-    & $adb -s $target install -r $apk
+    & $adb -s $target install -r --no-streaming $apk
     if ($LASTEXITCODE -eq 0) {
       Write-Host "INSTALL_SUCCESS_OK" -ForegroundColor Green
       & $adb -s $target shell monkey -p com.angels.nimue -c android.intent.category.LAUNCHER 1 | Out-Null

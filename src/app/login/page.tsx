@@ -240,6 +240,9 @@ export default function LoginPage() {
           <Link href="/portals" style={{ textAlign: 'center', padding: '0.8rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-amber)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.2em', textDecoration: 'none' }}>
             ENTER ▸ MY PORTALS
           </Link>
+          <Link href="/start" style={{ textAlign: 'center', padding: '0.78rem', borderRadius: '0 999px 999px 0', background: 'var(--lcars-green)', color: '#0a0a14', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.18em', textDecoration: 'none' }}>
+            + START YOUR OWN PORTAL (FREE)
+          </Link>
 
           {/* Account controls — /login is the single account surface. */}
           <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
@@ -260,6 +263,15 @@ export default function LoginPage() {
               {acct === 'logout' ? '⟳ …' : '⏻ LOG OUT'}
             </button>
           </div>
+
+          <a
+            href="https://spacesangels.com/dashboard/support"
+            target="_blank"
+            rel="noreferrer"
+            style={{ marginTop: 6, textAlign: 'center', padding: '0.55rem', borderRadius: 999, fontSize: '0.6rem', letterSpacing: '0.12em', color: '#ff9e9e', border: '1px solid rgba(255,120,120,0.28)', textDecoration: 'none' }}
+          >
+            REQUEST ACCOUNT DELETION
+          </a>
         </div>
       ) : mode === 'otp' ? (
         otpStage === 'email' ? (
@@ -325,6 +337,14 @@ export default function LoginPage() {
           </button>
         </form>
       )}
+      <footer style={{ marginTop: 'auto', paddingTop: 28, display: 'flex', justifyContent: 'center', gap: 18, fontSize: '0.66rem', letterSpacing: '0.08em' }}>
+        <a href="https://spacesangels.com/privacy-policy" target="_blank" rel="noreferrer" style={{ color: 'var(--lcars-text-muted)', textDecoration: 'underline' }}>
+          Privacy Policy
+        </a>
+        <a href="https://spacesangels.com/dashboard/support" target="_blank" rel="noreferrer" style={{ color: 'var(--lcars-text-muted)', textDecoration: 'underline' }}>
+          Support
+        </a>
+      </footer>
     </main>
   )
 }

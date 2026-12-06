@@ -186,10 +186,10 @@ export default function PortalsPage() {
           No portal memberships yet.
           <div style={{ marginTop: 12 }}>
             <Link
-              href={`/leo?draft=${encodeURIComponent('I would like my own portal.')}`}
-              style={{ color: 'var(--lcars-lavender)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}
+              href="/start"
+              style={{ color: 'var(--lcars-green)', textDecoration: 'none', letterSpacing: '0.14em', fontSize: '0.74rem', fontWeight: 700 }}
             >
-              › START YOUR OWN PORTAL
+              + START YOUR OWN PORTAL (FREE)
             </Link>
           </div>
         </div>
@@ -234,10 +234,22 @@ export default function PortalsPage() {
       {authed && portals != null && (
         <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <Link
-            href={`/leo?draft=${encodeURIComponent('I would like my own portal.')}`}
-            style={doorLink}
+            href="/start"
+            style={{
+              display: 'inline-block',
+              alignSelf: 'flex-start',
+              padding: '0.6rem 1.1rem',
+              borderRadius: 999,
+              border: '1px solid var(--lcars-green)',
+              background: 'rgba(34,204,136,0.12)',
+              color: 'var(--lcars-green)',
+              textDecoration: 'none',
+              letterSpacing: '0.14em',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+            }}
           >
-            › START YOUR OWN PORTAL
+            + START YOUR OWN PORTAL (FREE)
           </Link>
         </div>
       )}
