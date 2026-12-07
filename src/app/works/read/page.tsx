@@ -9,7 +9,7 @@
  * Suspense-wrapped because output:'export' requires it around useSearchParams.
  */
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { getWork, type WorkDetail, type WorkDoc, type WorkPage } from '@/lib/works'
@@ -17,9 +17,22 @@ import { absUrl } from '@/lib/payload-client'
 import { MarkdownView } from '@/components/MarkdownView'
 import { ReadAloudButton } from '@/components/ReadAloudButton'
 import { ReadAlong } from '@/components/ReadAlong'
-import { getWorkPosition, setWorkPosition } from '@/lib/workProgress'
+import {
+  completeChapterDailySlice,
+  getChapterDailyState,
+  getDailyPace,
+  getReaderFontScale,
+  getWorkPosition,
+  setDailyPace,
+  setReaderFontScale,
+  setWorkPosition,
+  todayLocalIso,
+  type DailyPaceConfig,
+  type DailyPaceId,
+} from '@/lib/workProgress'
 import { ZoomImage } from '@/components/Lightbox'
 import { PortalRibbon } from '@/components/PortalRibbon'
+import { BibleNavDrawer } from '@/components/BibleNavDrawer'
 import { chipLabel } from '@/lib/chipLabel'
 
 const HEAD = "var(--font-orbitron), 'Orbitron', sans-serif"
@@ -280,10 +293,34 @@ function BookReader({ work, soulId, initialPageOrder = 0, initialPageRef = '' }:
   })
   // Continuous autoplay: set when a chapter finishes so the next one auto-reads.
   const [continuous, setContinuous] = useState(false)
-  const goTo = (i: number) => { setContinuous(false); setIdx(i) }
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<'books' | 'chapters' | 'pace'>('books')
+  const [fontScale, setFontScale] = useState(1)
+  const [pace, setPace] = useState<DailyPaceConfig>(() => getDailyPace())
+  const [dailyView, setDailyView] = useState(false)
+  const [dailyState, setDailyState] = useState(() => getChapterDailyState(soulId))
+  const touchX = useRef<number | null>(null)
 
-  // Group pages into books (collection-of-books works). If nothing groups (a flat
-  // book), `books` has a single anonymous group and we render the legacy strip.
+  useEffect(() => {
+    setFontScale(getReaderFontScale())
+    const loadedPace = getDailyPace()
+    setPace(loadedPace)
+    setDailyState(getChapterDailyState(soulId))
+  }, [soulId])
+
+  const goTo = (i: number) => {
+    const clamped = Math.max(0, Math.min(pages.length - 1, i))
+    setContinuous(false)
+    setDailyView(false)
+    setIdx(clamped)
+    setWorkPosition(soulId, {
+      chapterIdx: clamped,
+      segIdx: 0,
+      percent: pages.length ? clamped / pages.length : undefined,
+    })
+  }
+
+  // Group pages into books (collection-of-books works, e.g. Bible).
   const books = useMemo<BookGroup[]>(() => {
     const groups: BookGroup[] = []
     const byName = new Map<string, BookGroup>()
@@ -301,87 +338,390 @@ function BookReader({ work, soulId, initialPageOrder = 0, initialPageRef = '' }:
   const activeBookIdx = isCollection ? books.findIndex((b) => b.indices.includes(idx)) : 0
   const activeBook = books[activeBookIdx] ?? books[0]
 
-  useEffect(() => { window.scrollTo({ top: 0 }) }, [idx])
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [idx, dailyView])
 
   if (!pages.length) return null
 
   const p = pages[idx]
   const label = (pg: WorkPage, i: number) => pg.title?.trim() || `${i + 1}`
-  // Within a collection, chapter chips show just the chapter number (the book is
-  // already chosen above), keeping the strip short instead of 1189 long.
   const chapterLabel = (gi: number) => {
     const { chapter } = pageBook(pages[gi])
     return chapter != null ? String(chapter) : label(pages[gi], gi)
   }
 
+  function handleChangePace(id: DailyPaceId) {
+    const next = setDailyPace(id)
+    setPace(next)
+    if (next.mode === 'chapters') {
+      setDailyView(true)
+    } else {
+      setDailyView(false)
+    }
+  }
+
+  function adjustFont(delta: number) {
+    setFontScale((prev) => setReaderFontScale(prev + delta))
+  }
+
+  function onTouchStart(e: React.TouchEvent) {
+    touchX.current = e.touches[0]?.clientX ?? null
+  }
+  function onTouchEnd(e: React.TouchEvent) {
+    if (!isCollection || dailyView || touchX.current == null) return
+    const dx = (e.changedTouches[0]?.clientX ?? touchX.current) - touchX.current
+    touchX.current = null
+    if (Math.abs(dx) > 75) {
+      if (dx < 0 && idx < pages.length - 1) goTo(idx + 1)
+      else if (dx > 0 && idx > 0) goTo(idx - 1)
+    }
+  }
+
+  // Daily multi-chapter slice (1, 3, or 5 chapters in one continuous scrollable window)
+  const sliceCount = pace.mode === 'chapters' ? pace.count : 3
+  const sliceStart = Math.max(0, Math.min(pages.length - 1, dailyState.cursorIdx))
+  const dailySliceIndices = Array.from(
+    { length: Math.min(sliceCount, pages.length - sliceStart) },
+    (_, offset) => sliceStart + offset,
+  )
+  const completedToday = dailyState.lastCompletedDate === todayLocalIso()
+
   return (
     <>
-      {isCollection && (
+      {isCollection ? (
         <>
-          {/* Level 1 — book picker */}
-          <Chips
-            items={books.map((b) => b.name)}
-            activeIdx={activeBookIdx}
-            onPick={(bi) => goTo(books[bi].indices[0])}
-          />
-          {/* Level 2 — chapters within the selected book */}
-          <Chips
-            items={activeBook.indices.map(chapterLabel)}
-            activeIdx={Math.max(0, activeBook.indices.indexOf(idx))}
-            onPick={(ci) => goTo(activeBook.indices[ci])}
+          {/* Sticky YouVersion-style Reference Bar (only for multi-book collections like the Bible) */}
+          <div
+            style={{
+              position: 'sticky',
+              top: 'calc(4.1rem + env(safe-area-inset-top))',
+              zIndex: 20,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '0.45rem 0.75rem',
+              marginBottom: '0.75rem',
+              background: 'rgba(10,10,20,0.94)',
+              backdropFilter: 'blur(8px)',
+              borderTop: '1px solid rgba(245,166,35,0.16)',
+              borderBottom: '1px solid rgba(245,166,35,0.16)',
+            }}
+          >
+            <button
+              type="button"
+              disabled={idx <= 0 || dailyView}
+              onClick={() => goTo(idx - 1)}
+              aria-label="Previous chapter"
+              style={refStepBtn(idx <= 0 || dailyView)}
+            >
+              ‹
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerTab('books')
+                setDrawerOpen(true)
+              }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '0.44rem 0.7rem',
+                borderRadius: 999,
+                border: '1px solid rgba(245,166,35,0.4)',
+                background: 'rgba(245,166,35,0.12)',
+                color: 'var(--lcars-amber)',
+                fontFamily: HEAD,
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                letterSpacing: '0.06em',
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                📖 {dailyView ? `DAILY · ${pace.shortLabel.toUpperCase()}` : label(p, idx)}
+              </span>
+              <span style={{ fontSize: '0.62rem', opacity: 0.85 }}>▾</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={idx >= pages.length - 1 || dailyView}
+              onClick={() => goTo(idx + 1)}
+              aria-label="Next chapter"
+              style={refStepBtn(idx >= pages.length - 1 || dailyView)}
+            >
+              ›
+            </button>
+
+            <button
+              type="button"
+              onClick={() => adjustFont(-0.1)}
+              aria-label="Decrease text size"
+              style={miniToolBtn(false)}
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustFont(0.1)}
+              aria-label="Increase text size"
+              style={miniToolBtn(false)}
+            >
+              A+
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (pace.mode === 'chapters') {
+                  setDailyView((v) => !v)
+                } else {
+                  setDrawerTab('pace')
+                  setDrawerOpen(true)
+                }
+              }}
+              title="Daily reading pace"
+              style={miniToolBtn(dailyView)}
+            >
+              {dailyView ? 'SINGLE' : pace.shortLabel}
+            </button>
+          </div>
+
+          <BibleNavDrawer
+            open={drawerOpen}
+            initialTab={drawerTab}
+            books={books}
+            activeBookIdx={activeBookIdx}
+            activePageIdx={idx}
+            chapterLabel={chapterLabel}
+            pace={pace}
+            streak={dailyState.streak}
+            onSelectPage={goTo}
+            onChangePace={handleChangePace}
+            onClose={() => setDrawerOpen(false)}
           />
         </>
-      )}
-      {!isCollection && (
+      ) : (
+        /* Non-Bible single-book works keep their clean flat strip untouched */
         <Chips items={pages.map(label)} activeIdx={idx} onPick={goTo} />
       )}
 
-      {p && (
-        <section style={{ padding: '0 1.1rem' }}>
-          {p.image && (
-            <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
-          )}
-          <div style={{ margin: '0 0 0.6rem' }}>
-            {p.title && <h2 title={p.title} style={{ fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontSize: '1.4rem', fontWeight: 600, color: '#f5f2f0', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{p.title}</h2>}
-          </div>
-          {/* Primer read-along: segment highlight + auto-scroll + autoplay-next,
-              with resume. Tap any segment to read from there. */}
-          {p.text && (
-            <ReadAlong
-              key={idx}
-              text={p.text}
-              autoPlay={continuous}
-              startSeg={saved && idx === saved.chapterIdx ? saved.segIdx : 0}
-              onSegment={(seg, total) =>
-                setWorkPosition(soulId, {
-                  chapterIdx: idx,
-                  segIdx: seg,
-                  percent: pages.length ? (idx + seg / Math.max(1, total)) / pages.length : undefined,
-                })
-              }
-              onChapterEnd={() => {
-                if (idx < pages.length - 1) {
-                  setWorkPosition(soulId, { chapterIdx: idx + 1, segIdx: 0 })
-                  setContinuous(true)
-                  setIdx(idx + 1)
-                } else {
-                  setContinuous(false)
-                }
+      {/* MULTI-CHAPTER SCROLLABLE DAILY BREAD WINDOW */}
+      {isCollection && dailyView ? (
+        <section style={{ padding: '0 1.1rem 2rem', fontSize: `${fontScale}rem` }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '0.7rem 0.85rem',
+              borderRadius: 12,
+              border: '1px solid rgba(34,204,136,0.32)',
+              background: 'rgba(34,204,136,0.08)',
+              marginBottom: '1rem',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.16em', color: 'var(--lcars-green)' }}>
+                ✦ TODAY&rsquo;S READING · {pace.label.toUpperCase()}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#dce4ff', marginTop: 2 }}>
+                {dailySliceIndices.map((gi) => label(pages[gi], gi)).join(' · ')}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerTab('pace')
+                setDrawerOpen(true)
               }}
-            />
-          )}
-        </section>
-      )}
+              style={{
+                padding: '0.3rem 0.65rem',
+                borderRadius: 999,
+                border: '1px solid rgba(153,204,255,0.3)',
+                background: 'transparent',
+                color: 'var(--lcars-blue)',
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                cursor: 'pointer',
+              }}
+            >
+              ⚙ PACE
+            </button>
+          </div>
 
-      <ReaderNav
-        prevLabel={idx > 0 ? label(pages[idx - 1], idx - 1) : null}
-        nextLabel={idx < pages.length - 1 ? label(pages[idx + 1], idx + 1) : null}
-        position={isCollection && activeBook ? `${activeBook.name} · ${idx + 1}/${pages.length}` : `${idx + 1} / ${pages.length}`}
-        onPrev={() => goTo(Math.max(0, idx - 1))}
-        onNext={() => goTo(Math.min(pages.length - 1, idx + 1))}
-      />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.8rem' }}>
+            {dailySliceIndices.map((gi) => {
+              const ch = pages[gi]
+              return (
+                <article key={gi} style={{ borderBottom: '1px solid rgba(245,166,35,0.16)', paddingBottom: '1.4rem' }}>
+                  <h2
+                    style={{
+                      fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+                      fontSize: `${1.35 * fontScale}rem`,
+                      fontWeight: 600,
+                      color: 'var(--lcars-amber)',
+                      margin: '0 0 0.65rem',
+                    }}
+                  >
+                    {label(ch, gi)}
+                  </h2>
+                  {ch.text && (
+                    <ReadAlong
+                      key={`daily-${gi}`}
+                      text={ch.text}
+                      autoPlay={false}
+                      startSeg={0}
+                      onSegment={() => {}}
+                    />
+                  )}
+                </article>
+              )
+            })}
+          </div>
+
+          <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const nextCursor = sliceStart + dailySliceIndices.length
+                const updated = completeChapterDailySlice(soulId, nextCursor, pages.length)
+                setDailyState(updated)
+                setIdx(updated.cursorIdx)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              style={{
+                width: '100%',
+                padding: '0.9rem 1rem',
+                borderRadius: 999,
+                border: 'none',
+                background: 'var(--lcars-green)',
+                color: '#0a0a14',
+                fontFamily: HEAD,
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                cursor: 'pointer',
+              }}
+            >
+              {completedToday
+                ? `✓ COMPLETED TODAY (🔥 ${dailyState.streak}d) · READ NEXT ${sliceCount} CHAPTERS ▸`
+                : `✓ COMPLETE TODAY'S ${dailySliceIndices.length} CHAPTER${dailySliceIndices.length === 1 ? '' : 'S'} & ADVANCE`}
+            </button>
+            <div style={{ textAlign: 'center', fontSize: '0.62rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)' }}>
+              PROGRESS: {sliceStart + dailySliceIndices.length} / {pages.length} CHAPTERS ({Math.round(((sliceStart + dailySliceIndices.length) / pages.length) * 100)}%)
+              {dailyState.streak > 0 ? ` · 🔥 ${dailyState.streak}-DAY STREAK` : ''}
+            </div>
+          </div>
+        </section>
+      ) : (
+        /* SINGLE-CHAPTER READER (with swipe + font scale on collections) */
+        <>
+          {p && (
+            <section
+              onTouchStart={onTouchStart}
+              onTouchEnd={onTouchEnd}
+              style={{ padding: '0 1.1rem', fontSize: `${fontScale}rem` }}
+            >
+              {p.image && (
+                <ZoomImage src={absUrl(p.image)} alt={p.title || ''} style={{ width: '100%', borderRadius: 10, marginBottom: '0.8rem' }} />
+              )}
+              <div style={{ margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                {p.title && (
+                  <h2
+                    title={p.title}
+                    style={{
+                      fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+                      fontSize: `${1.4 * fontScale}rem`,
+                      fontWeight: 600,
+                      color: '#f5f2f0',
+                      margin: 0,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      maxWidth: '100%',
+                    }}
+                  >
+                    {p.title}
+                  </h2>
+                )}
+              </div>
+              {p.text && (
+                <ReadAlong
+                  key={idx}
+                  text={p.text}
+                  autoPlay={continuous}
+                  startSeg={saved && idx === saved.chapterIdx ? saved.segIdx : 0}
+                  onSegment={(seg, total) =>
+                    setWorkPosition(soulId, {
+                      chapterIdx: idx,
+                      segIdx: seg,
+                      percent: pages.length ? (idx + seg / Math.max(1, total)) / pages.length : undefined,
+                    })
+                  }
+                  onChapterEnd={() => {
+                    if (idx < pages.length - 1) {
+                      setWorkPosition(soulId, { chapterIdx: idx + 1, segIdx: 0 })
+                      setContinuous(true)
+                      setIdx(idx + 1)
+                    } else {
+                      setContinuous(false)
+                    }
+                  }}
+                />
+              )}
+            </section>
+          )}
+
+          <ReaderNav
+            prevLabel={idx > 0 ? label(pages[idx - 1], idx - 1) : null}
+            nextLabel={idx < pages.length - 1 ? label(pages[idx + 1], idx + 1) : null}
+            position={isCollection && activeBook ? `${activeBook.name} · ${idx + 1}/${pages.length}` : `${idx + 1} / ${pages.length}`}
+            onPrev={() => goTo(Math.max(0, idx - 1))}
+            onNext={() => goTo(Math.min(pages.length - 1, idx + 1))}
+          />
+        </>
+      )}
     </>
   )
+}
+
+function refStepBtn(disabled: boolean): React.CSSProperties {
+  return {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    border: '1px solid rgba(153,204,255,0.28)',
+    background: 'rgba(17,17,34,0.75)',
+    color: disabled ? 'rgba(153,204,255,0.28)' : 'var(--lcars-blue)',
+    fontSize: '1.1rem',
+    lineHeight: 1,
+    cursor: disabled ? 'default' : 'pointer',
+    flexShrink: 0,
+  }
+}
+
+function miniToolBtn(active: boolean): React.CSSProperties {
+  return {
+    padding: '0.28rem 0.5rem',
+    height: 30,
+    borderRadius: 999,
+    border: `1px solid ${active ? 'var(--lcars-green)' : 'rgba(153,204,255,0.26)'}`,
+    background: active ? 'rgba(34,204,136,0.18)' : 'rgba(17,17,34,0.75)',
+    color: active ? 'var(--lcars-green)' : 'var(--lcars-blue)',
+    fontSize: '0.56rem',
+    fontWeight: 700,
+    letterSpacing: '0.06em',
+    cursor: 'pointer',
+    flexShrink: 0,
+  }
 }
 
 export default function WorksReadPage() {

@@ -143,27 +143,12 @@ export interface GuardianAngelResult {
  *
  * @see Core: src/endpoints/claim-guardian-angel.ts
  */
+/**
+ * Retired (v1.2.79): personal progress, reading streaks, and Guardian Angel DM
+ * now live in the root Angel OS portal (spacesangels.com) instead of auto-minting
+ * a separate tenant subdomain for every user. Users who want their own site
+ * launch one explicitly via `/start`.
+ */
 export async function ensureGuardianAngel(): Promise<GuardianAngelResult> {
-  const ent = getCurrentEnterprise()
-  const isPlatform = ent.id === 'platform' || /spacesangels\.com/i.test(ent.baseUrl)
-  if (!isPlatform) return { ok: false }
-
-  try {
-    const res = await apiFetch('/api/provision-ops/claim-guardian-angel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    })
-    // 403 = self-provisioning not enabled on this node yet (expected pre-launch).
-    if (res.status === 403) return { ok: false, disabled: true }
-    const data = (await res.json().catch(() => ({}))) as {
-      url?: string
-      alreadyExisted?: boolean
-    }
-    if (!res.ok) return { ok: false }
-    return { ok: true, url: data.url, alreadyExisted: data.alreadyExisted }
-  } catch {
-    // Offline / transient — the next app-open retries. Never surface to the user.
-    return { ok: false }
-  }
+  return { ok: false, disabled: true }
 }
