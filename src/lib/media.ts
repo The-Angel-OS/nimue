@@ -30,15 +30,33 @@ export interface MediaImage {
  * newest first — tenant-scoped server-side by Core's access control. Feeds the
  * swipeable media viewer; the same source will drive Nimue Wear's image cycling.
  */
-export async function listImages(limit = 60): Promise<MediaImage[]> {
-  // Scoped to the portal you are IN. Unscoped, this listed every image on the
-  // node — Kessela's gallery showed Clearwater's boat photos, which is both
-  // wrong and a leak of one endeavor's media into another's screen.
+export interface MediaPageResult {
+  docs: MediaImage[]
+  hasNextPage: boolean
+  totalDocs: number
+  page: number
+}
+
+/**
+ * Paginated images from the active portal's Media collection.
+ * Supports skipping YouTube video thumbnails (`yt-*.jpg`) so real photos stay front and center.
+ */
+export async function listImagesPage(
+  page = 1,
+  limit = 60,
+  hideYoutubeThumbs = false,
+): Promise<MediaPageResult> {
+  const ytClause = hideYoutubeThumbs ? '&where[filename][not_like]=yt-' : ''
   const res = await apiFetch(
-    `/api/media?where[mimeType][like]=image/&sort=-createdAt&limit=${limit}&depth=0${tenantScopeClause()}`,
+    `/api/media?where[mimeType][like]=image/${ytClause}&sort=-createdAt&page=${page}&limit=${limit}&depth=0${tenantScopeClause()}`,
   )
-  const data = (await res.json().catch(() => ({}))) as { docs?: Array<Record<string, unknown>> }
-  return (data?.docs ?? [])
+  const data = (await res.json().catch(() => ({}))) as {
+    docs?: Array<Record<string, unknown>>
+    hasNextPage?: boolean
+    totalDocs?: number
+    page?: number
+  }
+  const docs = (data?.docs ?? [])
     .map((d): MediaImage => ({
       id: String(d.id),
       url: absUrl(String(d.url || '')),
@@ -48,6 +66,18 @@ export async function listImages(limit = 60): Promise<MediaImage[]> {
       createdAt: (d.createdAt as string) || undefined,
     }))
     .filter((m) => m.url)
+
+  return {
+    docs,
+    hasNextPage: Boolean(data?.hasNextPage),
+    totalDocs: Number(data?.totalDocs ?? docs.length),
+    page: Number(data?.page ?? page),
+  }
+}
+
+export async function listImages(limit = 60): Promise<MediaImage[]> {
+  const r = await listImagesPage(1, limit, false)
+  return r.docs
 }
 
 /**

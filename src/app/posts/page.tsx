@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { listPosts, type PostItem } from '@/lib/posts'
+import { listPostCategories, listPosts, type PostCategoryOption, type PostItem } from '@/lib/posts'
 
 type FeedKind = 'all' | 'videos' | 'posts'
 
 export default function PostsPage() {
   const [kind, setKind] = useState<FeedKind>('all')
+  const [categories, setCategories] = useState<PostCategoryOption[]>([])
+  const [categoryId, setCategoryId] = useState<string>('')
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest')
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [posts, setPosts] = useState<PostItem[] | null>(null)
@@ -17,6 +20,10 @@ export default function PostsPage() {
   const [total, setTotal] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    listPostCategories().then(setCategories).catch(() => {})
+  }, [])
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query), 300)
@@ -28,7 +35,7 @@ export default function PostsPage() {
     setPosts(null)
     setErr(null)
     setPage(1)
-    listPosts({ page: 1, limit: 20, search: debouncedQuery, kind })
+    listPosts({ page: 1, limit: 20, search: debouncedQuery, kind, categoryId: categoryId || undefined, sortOrder })
       .then((res) => {
         if (!live) return
         setPosts(res.docs)
@@ -43,14 +50,14 @@ export default function PostsPage() {
     return () => {
       live = false
     }
-  }, [kind, debouncedQuery])
+  }, [kind, debouncedQuery, categoryId, sortOrder])
 
   async function loadMore() {
     if (!hasMore || loadingMore) return
     setLoadingMore(true)
     try {
       const next = page + 1
-      const res = await listPosts({ page: next, limit: 20, search: debouncedQuery, kind })
+      const res = await listPosts({ page: next, limit: 20, search: debouncedQuery, kind, categoryId: categoryId || undefined, sortOrder })
       setPosts((prev) => [...(prev ?? []), ...res.docs])
       setPage(next)
       setHasMore(res.hasNextPage)
@@ -101,7 +108,7 @@ export default function PostsPage() {
             outline: 'none',
           }}
         />
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {(['all', 'videos', 'posts'] as FeedKind[]).map((k) => {
             const active = kind === k
             const label = k === 'all' ? 'ALL' : k === 'videos' ? '▶ VIDEOS' : '📄 POSTS'
@@ -111,11 +118,11 @@ export default function PostsPage() {
                 type="button"
                 onClick={() => setKind(k)}
                 style={{
-                  padding: '0.35rem 0.85rem',
+                  padding: '0.35rem 0.8rem',
                   borderRadius: 999,
-                  fontSize: '0.62rem',
+                  fontSize: '0.6rem',
                   fontWeight: 700,
-                  letterSpacing: '0.14em',
+                  letterSpacing: '0.12em',
                   border: `1px solid ${active ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.25)'}`,
                   background: active ? 'var(--lcars-amber)' : 'rgba(17,17,34,0.6)',
                   color: active ? '#0a0a14' : 'var(--lcars-blue)',
@@ -127,7 +134,73 @@ export default function PostsPage() {
               </button>
             )
           })}
+          <button
+            type="button"
+            onClick={() => setSortOrder((s) => (s === 'newest' ? 'oldest' : 'newest'))}
+            style={{
+              marginLeft: 'auto',
+              padding: '0.35rem 0.72rem',
+              borderRadius: 999,
+              fontSize: '0.58rem',
+              fontWeight: 700,
+              letterSpacing: '0.1em',
+              border: '1px solid rgba(204,153,204,0.35)',
+              background: 'rgba(17,17,34,0.7)',
+              color: 'var(--lcars-lavender)',
+              cursor: 'pointer',
+            }}
+          >
+            {sortOrder === 'newest' ? '↓ NEWEST' : '↑ OLDEST'}
+          </button>
         </div>
+
+        {/* Dynamic portal category filter chips */}
+        {categories.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2, WebkitOverflowScrolling: 'touch' }}>
+            <button
+              type="button"
+              onClick={() => setCategoryId('')}
+              style={{
+                flexShrink: 0,
+                padding: '0.28rem 0.7rem',
+                borderRadius: 999,
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                border: `1px solid ${categoryId === '' ? 'var(--lcars-green)' : 'rgba(153,204,255,0.2)'}`,
+                background: categoryId === '' ? 'rgba(34,204,136,0.18)' : 'transparent',
+                color: categoryId === '' ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+                cursor: 'pointer',
+              }}
+            >
+              ALL CATEGORIES
+            </button>
+            {categories.map((c) => {
+              const active = categoryId === c.id
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCategoryId(active ? '' : c.id)}
+                  style={{
+                    flexShrink: 0,
+                    padding: '0.28rem 0.7rem',
+                    borderRadius: 999,
+                    fontSize: '0.58rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    border: `1px solid ${active ? 'var(--lcars-green)' : 'rgba(153,204,255,0.2)'}`,
+                    background: active ? 'rgba(34,204,136,0.18)' : 'transparent',
+                    color: active ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {c.title.toUpperCase()}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {err && (

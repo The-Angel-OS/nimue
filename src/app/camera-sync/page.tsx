@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { listMyPortals, type MyPortal } from '@/lib/portals'
 import {
+  compileTodaysPhotoblog,
   getCameraSyncConfig,
   getSyncLog,
   listDevicePhotoFolders,
@@ -19,7 +20,7 @@ export default function CameraSyncPage() {
   const [portals, setPortals] = useState<MyPortal[]>([])
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
   const [log, setLog] = useState<SyncedPhotoRecord[]>([])
-  const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders'>('none')
+  const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders' | 'photoblog'>('none')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [lastResult, setLastResult] = useState<SyncedPhotoRecord | null>(null)
@@ -63,6 +64,21 @@ export default function CameraSyncPage() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (!/cancel/i.test(msg)) setErr(msg)
+      setStatusMsg(null)
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleDraftPhotoblog() {
+    setBusy('photoblog')
+    setErr(null)
+    setStatusMsg('Compiling today’s non-receipt photos into a draft post…')
+    try {
+      const res = await compileTodaysPhotoblog()
+      setStatusMsg(`Created draft "${res.title}" (${res.photoCount} photos from #${res.channelUsed})!`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
       setStatusMsg(null)
     } finally {
       setBusy('none')
@@ -125,10 +141,31 @@ export default function CameraSyncPage() {
           fontWeight: 700,
           letterSpacing: '0.16em',
           cursor: busy !== 'none' ? 'default' : 'pointer',
-          marginBottom: 12,
+          marginBottom: 8,
         }}
       >
         {busy === 'snap' ? '⟳ UPLOADING & ANALYZING…' : '📷 SNAP RECEIPT / PHOTO NOW'}
+      </button>
+
+      <button
+        type="button"
+        disabled={busy !== 'none'}
+        onClick={() => void handleDraftPhotoblog()}
+        style={{
+          width: '100%',
+          padding: '0.72rem 1rem',
+          borderRadius: 999,
+          border: '1px solid var(--lcars-lavender)',
+          background: 'rgba(204,153,204,0.12)',
+          color: 'var(--lcars-lavender)',
+          fontSize: '0.7rem',
+          fontWeight: 700,
+          letterSpacing: '0.14em',
+          cursor: busy !== 'none' ? 'default' : 'pointer',
+          marginBottom: 12,
+        }}
+      >
+        {busy === 'photoblog' ? '⟳ DRAFTING PHOTOBLOG…' : '📝 DRAFT TODAY’S PHOTOBLOG'}
       </button>
 
       {statusMsg && (
@@ -244,12 +281,12 @@ export default function CameraSyncPage() {
         {/* Target Channels */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <div>
-            <label style={lbl}>MEDIA CHANNEL</label>
+            <label style={lbl}>PHOTOS CHANNEL</label>
             <input
               type="text"
               value={cfg.mediaChannelSlug}
               onChange={(e) => updateCfg({ mediaChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
-              placeholder="media"
+              placeholder="photos"
               style={inp}
             />
           </div>

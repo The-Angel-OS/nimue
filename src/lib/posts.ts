@@ -147,11 +147,37 @@ export interface ListPostsResult {
   page: number
 }
 
+export interface PostCategoryOption {
+  id: string
+  title: string
+  slug: string
+}
+
+export async function listPostCategories(): Promise<PostCategoryOption[]> {
+  const ent = getCurrentEnterprise()
+  const params = new URLSearchParams({ limit: '40', depth: '0', sort: 'title' })
+  if (ent.tenantId != null) params.set('where[tenant][equals]', String(ent.tenantId))
+  try {
+    const res = await apiFetch(`/api/categories?${params.toString()}`)
+    if (!res.ok) return []
+    const json = await res.json()
+    return (Array.isArray(json?.docs) ? json.docs : []).map((d: any) => ({
+      id: String(d.id),
+      title: String(d.title || d.slug || ''),
+      slug: String(d.slug || ''),
+    })).filter((c: PostCategoryOption) => c.title)
+  } catch {
+    return []
+  }
+}
+
 export async function listPosts(opts: {
   page?: number
   limit?: number
   search?: string
   kind?: 'all' | 'videos' | 'posts'
+  categoryId?: string
+  sortOrder?: 'newest' | 'oldest'
 } = {}): Promise<ListPostsResult> {
   const page = opts.page ?? 1
   const limit = opts.limit ?? 20
@@ -160,7 +186,7 @@ export async function listPosts(opts: {
   params.set('limit', String(limit))
   params.set('page', String(page))
   params.set('depth', '1')
-  params.set('sort', '-createdAt')
+  params.set('sort', opts.sortOrder === 'oldest' ? 'createdAt' : '-createdAt')
   if (ent.tenantId != null) {
     params.set('where[tenant][equals]', String(ent.tenantId))
   }
@@ -171,6 +197,9 @@ export async function listPosts(opts: {
     params.set('where[sourceType][equals]', 'youtube')
   } else if (opts.kind === 'posts') {
     params.set('where[sourceType][not_equals]', 'youtube')
+  }
+  if (opts.categoryId) {
+    params.set('where[categories][in]', opts.categoryId)
   }
 
   const res = await apiFetch(`/api/posts?${params.toString()}`)

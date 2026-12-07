@@ -11,7 +11,7 @@
  */
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { listImages, listChannelImages, type MediaImage } from '@/lib/media'
+import { listImagesPage, listChannelImages, type MediaImage } from '@/lib/media'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
 function MediaViewer() {
@@ -22,17 +22,63 @@ function MediaViewer() {
   const scoped = !!(spaceId && channelSlug)
 
   const [images, setImages] = useState<MediaImage[] | null>(null)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
+  const [totalDocs, setTotalDocs] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hideYtThumbs, setHideYtThumbs] = useState(false)
   const [mode, setMode] = useState<'grid' | 'zoom'>('grid')
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const touchX = useRef<number | null>(null)
 
   useEffect(() => {
-    const load = scoped ? listChannelImages(spaceId, channelSlug, 80) : listImages(100)
-    load
-      .then(setImages)
-      .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
-  }, [scoped, spaceId, channelSlug])
+    let live = true
+    setImages(null)
+    setErr(null)
+    setPage(1)
+    setI(0)
+    if (scoped) {
+      listChannelImages(spaceId, channelSlug, 100)
+        .then((docs) => {
+          if (!live) return
+          setImages(docs)
+          setTotalDocs(docs.length)
+          setHasMore(false)
+        })
+        .catch((e) => live && setErr(e instanceof Error ? e.message : String(e)))
+    } else {
+      listImagesPage(1, 60, hideYtThumbs)
+        .then((res) => {
+          if (!live) return
+          setImages(res.docs)
+          setTotalDocs(res.totalDocs)
+          setHasMore(res.hasNextPage)
+          setPage(res.page)
+        })
+        .catch((e) => live && setErr(e instanceof Error ? e.message : String(e)))
+    }
+    return () => {
+      live = false
+    }
+  }, [scoped, spaceId, channelSlug, hideYtThumbs])
+
+  async function loadMoreImages() {
+    if (scoped || !hasMore || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const next = page + 1
+      const res = await listImagesPage(next, 60, hideYtThumbs)
+      setImages((prev) => [...(prev ?? []), ...res.docs])
+      setPage(next)
+      setHasMore(res.hasNextPage)
+      setTotalDocs(res.totalDocs)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   const count = images?.length ?? 0
   const go = (dir: 1 | -1) => setI((n) => (count ? (n + dir + count) % count : 0))
@@ -109,28 +155,44 @@ function MediaViewer() {
             {scoped ? `#${channelName} MEDIA` : 'MEDIA GALLERY'}
           </div>
           <div style={{ fontSize: '0.56rem', letterSpacing: '0.14em', color: 'var(--lcars-blue)', marginTop: 2 }}>
-            {count ? (mode === 'zoom' ? `${i + 1} / ${count}` : `${count} PHOTO${count === 1 ? '' : 'S'}`) : 'MEDIA'}
+            {count
+              ? mode === 'zoom'
+                ? `${i + 1} / ${count}`
+                : `${count}${totalDocs > count ? ` OF ${totalDocs}` : ''} PHOTO${totalDocs === 1 ? '' : 'S'}`
+              : 'MEDIA'}
           </div>
         </div>
 
-        {count > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 5, flexShrink: 0, alignItems: 'center' }}>
+          {!scoped && (
             <button
               type="button"
-              onClick={() => setMode('grid')}
-              style={modeBtn(mode === 'grid')}
+              onClick={() => setHideYtThumbs((h) => !h)}
+              title="Hide YouTube video thumbnails (yt-*.jpg)"
+              style={modeBtn(hideYtThumbs)}
             >
-              ⊞ GRID
+              {hideYtThumbs ? 'NO YT ✓' : 'HIDE YT'}
             </button>
-            <button
-              type="button"
-              onClick={() => setMode('zoom')}
-              style={modeBtn(mode === 'zoom')}
-            >
-              ⤢ ZOOM
-            </button>
-          </div>
-        )}
+          )}
+          {count > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setMode('grid')}
+                style={modeBtn(mode === 'grid')}
+              >
+                ⊞ GRID
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('zoom')}
+                style={modeBtn(mode === 'zoom')}
+              >
+                ⤢ ZOOM
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* States */}
@@ -202,6 +264,28 @@ function MediaViewer() {
               )}
             </button>
           ))}
+          {hasMore && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMoreImages()}
+              style={{
+                gridColumn: '1 / -1',
+                marginTop: 8,
+                padding: '0.75rem',
+                borderRadius: 999,
+                border: '1px solid var(--lcars-blue)',
+                background: 'rgba(17,17,34,0.8)',
+                color: 'var(--lcars-blue)',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                letterSpacing: '0.16em',
+                cursor: loadingMore ? 'default' : 'pointer',
+              }}
+            >
+              {loadingMore ? 'LOADING MORE…' : `LOAD MORE (${count} / ${totalDocs})`}
+            </button>
+          )}
         </div>
       )}
 

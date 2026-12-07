@@ -73,7 +73,7 @@ export function getCameraSyncConfig(): CameraSyncConfig {
     targetBaseUrl: ent.baseUrl || 'https://www.spacesangels.com',
     targetTenantId: ent.tenantId,
     targetPortalName: ent.name || 'Spaces Angels',
-    mediaChannelSlug: 'media',
+    mediaChannelSlug: 'photos',
     receiptsChannelSlug: 'receipts',
     smartRouting: true,
     // Default watermark to 24h ago so first sync never uploads years of old photos
@@ -339,5 +339,42 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
     uploaded: records.length,
     records,
     errors,
+  }
+}
+
+/** 1-tap Photoblog Draft Compiler — turns today's non-receipt photos into a Draft Post. */
+export async function compileTodaysPhotoblog(topic?: string): Promise<{
+  title: string
+  photoCount: number
+  channelUsed: string
+  postId: string | number
+  editUrl: string
+}> {
+  const token = getAuthToken()
+  if (!token) throw new Error('Sign in first to draft a photoblog.')
+  const cfg = getCameraSyncConfig()
+  const base = cfg.targetBaseUrl.replace(/\/$/, '')
+  const res = await fetch(`${base}/api/media-ops/compile-photoblog`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `JWT ${token}`,
+    },
+    body: JSON.stringify({
+      ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
+      channelSlug: cfg.mediaChannelSlug || 'photos',
+      topic: topic?.trim() || undefined,
+    }),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok || !json?.ok) {
+    throw new Error(json?.error || `Could not draft photoblog (HTTP ${res.status})`)
+  }
+  return {
+    title: String(json.title || 'Photo Journal Draft'),
+    photoCount: Number(json.photoCount ?? 0),
+    channelUsed: String(json.channelUsed || cfg.mediaChannelSlug || 'photos'),
+    postId: json.postId,
+    editUrl: String(json.editUrl || ''),
   }
 }
