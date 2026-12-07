@@ -32,6 +32,20 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
       void fetchOnlineUsers(90).then((r) => {
         if (live) setOnlineCount(r.count)
       })
+      // Background opt-in Camera Auto-Sync (photos only, throttled to every 3 min)
+      try {
+        const lastAttempt = Number(window.sessionStorage.getItem('nimue.cameraSync.lastTick') || 0)
+        if (Date.now() - lastAttempt > 180_000) {
+          window.sessionStorage.setItem('nimue.cameraSync.lastTick', String(Date.now()))
+          void import('@/lib/cameraSync').then(({ getCameraSyncConfig, syncCameraFolderNow }) => {
+            if (getCameraSyncConfig().enabled) {
+              void syncCameraFolderNow({ maxBatch: 5 }).catch(() => {})
+            }
+          })
+        }
+      } catch {
+        /* ignore */
+      }
     }
     beat()
     const timer = setInterval(beat, 35_000)

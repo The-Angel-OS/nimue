@@ -48,6 +48,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Camera Auto-Sync (photos only, never videos; opt-in OFF by default) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Camera capture is user-initiated (@capacitor/camera getPhoto). -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -69,8 +74,7 @@
       Video Permissions policy. Add them back only if a feature ever needs broad,
       persistent gallery access (it doesn't today).
     -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Photos-only MediaStore access is declared above for opt-in Camera Auto-Sync. -->
 
     <!-- Native speech-to-text (@capacitor-community/speech-recognition): Android 11+
          package visibility requires declaring the RecognitionService intent, or the

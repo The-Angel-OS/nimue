@@ -1,0 +1,343 @@
+'use client'
+
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { getAuthToken, getCurrentEnterprise } from './payload-client'
+
+interface CameraSyncPluginInterface {
+  getPhotoPermissionStatus(): Promise<{ granted: boolean }>
+  requestPhotoPermission(): Promise<{ granted: boolean }>
+  isOnWifi(): Promise<{ wifi: boolean }>
+  listFolders(): Promise<{ folders: Array<{ path: string; count: number }> }>
+  scanNewPhotos(opts: {
+    folder: string
+    sinceMs: number
+    limit?: number
+  }): Promise<{
+    photos: Array<{
+      id: string
+      displayName: string
+      dateAddedMs: number
+      sizeBytes: number
+      mimeType: string
+      folder: string
+    }>
+  }>
+  readPhotoBase64(opts: {
+    id: string
+    maxEdge?: number
+    quality?: number
+  }): Promise<{
+    base64: string
+    mimeType: string
+    width: number
+    height: number
+    sizeBytes: number
+  }>
+}
+
+const CameraSyncNative = registerPlugin<CameraSyncPluginInterface>('CameraSync')
+
+export interface CameraSyncConfig {
+  enabled: boolean
+  wifiOnly: boolean
+  folder: string
+  targetBaseUrl: string
+  targetTenantId?: string | number
+  targetPortalName: string
+  mediaChannelSlug: string
+  receiptsChannelSlug: string
+  smartRouting: boolean
+  lastSyncedMs: number
+}
+
+export interface SyncedPhotoRecord {
+  id: string
+  displayName: string
+  kind: string
+  channel: string
+  title: string
+  extracted?: Record<string, string> | null
+  syncedAt: string
+}
+
+const CFG_KEY = 'nimue.cameraSync.config'
+const UPLOADED_KEY = 'nimue.cameraSync.uploadedIds'
+const LOG_KEY = 'nimue.cameraSync.log'
+
+export function getCameraSyncConfig(): CameraSyncConfig {
+  const ent = getCurrentEnterprise()
+  const defaults: CameraSyncConfig = {
+    enabled: false,
+    wifiOnly: true,
+    folder: 'DCIM/Camera',
+    targetBaseUrl: ent.baseUrl || 'https://www.spacesangels.com',
+    targetTenantId: ent.tenantId,
+    targetPortalName: ent.name || 'Spaces Angels',
+    mediaChannelSlug: 'media',
+    receiptsChannelSlug: 'receipts',
+    smartRouting: true,
+    // Default watermark to 24h ago so first sync never uploads years of old photos
+    lastSyncedMs: Date.now() - 24 * 60 * 60 * 1000,
+  }
+  try {
+    const raw = window.localStorage.getItem(CFG_KEY)
+    if (!raw) return defaults
+    return { ...defaults, ...(JSON.parse(raw) as Partial<CameraSyncConfig>) }
+  } catch {
+    return defaults
+  }
+}
+
+export function saveCameraSyncConfig(patch: Partial<CameraSyncConfig>): CameraSyncConfig {
+  const next = { ...getCameraSyncConfig(), ...patch }
+  try {
+    window.localStorage.setItem(CFG_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  return next
+}
+
+function getUploadedIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(UPLOADED_KEY)
+    const arr = raw ? (JSON.parse(raw) as string[]) : []
+    return new Set(arr)
+  } catch {
+    return new Set()
+  }
+}
+
+function markUploadedId(id: string): void {
+  const set = getUploadedIds()
+  set.add(id)
+  const arr = Array.from(set).slice(-1000)
+  try {
+    window.localStorage.setItem(UPLOADED_KEY, JSON.stringify(arr))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getSyncLog(): SyncedPhotoRecord[] {
+  try {
+    const raw = window.localStorage.getItem(LOG_KEY)
+    return raw ? (JSON.parse(raw) as SyncedPhotoRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function appendSyncLog(rec: SyncedPhotoRecord): SyncedPhotoRecord[] {
+  const next = [rec, ...getSyncLog()].slice(0, 40)
+  try {
+    window.localStorage.setItem(LOG_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  return next
+}
+
+export async function requestCameraSyncPermission(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false
+  const res = await CameraSyncNative.requestPhotoPermission()
+  return Boolean(res?.granted)
+}
+
+export async function listDevicePhotoFolders(): Promise<Array<{ path: string; count: number }>> {
+  if (!Capacitor.isNativePlatform()) return [{ path: 'DCIM/Camera', count: 0 }]
+  const perm = await CameraSyncNative.getPhotoPermissionStatus()
+  if (!perm.granted) {
+    const req = await CameraSyncNative.requestPhotoPermission()
+    if (!req.granted) return [{ path: 'DCIM/Camera', count: 0 }]
+  }
+  const res = await CameraSyncNative.listFolders()
+  return Array.isArray(res?.folders) && res.folders.length
+    ? res.folders
+    : [{ path: 'DCIM/Camera', count: 0 }]
+}
+
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const bin = atob(base64)
+  const len = bin.length
+  const bytes = new Uint8Array(len)
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: mimeType })
+}
+
+async function uploadAndAutoRouteBlob(
+  blob: Blob,
+  filename: string,
+  width: number | undefined,
+  height: number | undefined,
+  cfg: CameraSyncConfig,
+): Promise<SyncedPhotoRecord> {
+  const token = getAuthToken()
+  if (!token) throw new Error('Sign in first to sync photos.')
+
+  const base = cfg.targetBaseUrl.replace(/\/$/, '')
+  const authHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `JWT ${token}`,
+  }
+
+  // 1. Mint presigned R2 upload URL
+  const mintRes = await fetch(`${base}/api/media-ops/r2-upload-url`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      filename,
+      mimeType: blob.type || 'image/jpeg',
+      filesize: blob.size,
+    }),
+  })
+  const mintJson = await mintRes.json().catch(() => ({}))
+  if (!mintRes.ok || !mintJson?.url || !mintJson?.key) {
+    throw new Error(mintJson?.error || `R2 upload mint failed (HTTP ${mintRes.status})`)
+  }
+
+  // 2. Direct PUT to Cloudflare R2
+  const putRes = await fetch(mintJson.url, {
+    method: 'PUT',
+    headers: { 'Content-Type': blob.type || 'image/jpeg' },
+    body: blob,
+  })
+  if (!putRes.ok) {
+    throw new Error(`R2 upload failed (HTTP ${putRes.status})`)
+  }
+
+  // 3. Register Media doc in Payload
+  const regRes = await fetch(`${base}/api/media-ops/r2-register`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      key: mintJson.key,
+      mimeType: blob.type || 'image/jpeg',
+      filesize: blob.size,
+      alt: filename,
+      ...(width && height ? { width, height } : {}),
+      ...(cfg.targetTenantId != null ? { tenant: cfg.targetTenantId } : {}),
+    }),
+  })
+  const regJson = await regRes.json().catch(() => ({}))
+  const mediaId = regJson?.doc?.id
+  if (!regRes.ok || !mediaId) {
+    throw new Error(regJson?.error || `Media register failed (HTTP ${regRes.status})`)
+  }
+
+  // 4. Smart Gemini auto-route to #receipts or #media
+  const routeRes = await fetch(`${base}/api/media-ops/auto-route`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      mediaId,
+      ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
+      mediaChannelSlug: cfg.mediaChannelSlug || 'media',
+      receiptsChannelSlug: cfg.receiptsChannelSlug || 'receipts',
+      smartRouting: cfg.smartRouting,
+      deviceLabel: 'Nimue Android',
+    }),
+  })
+  const routeJson = await routeRes.json().catch(() => ({}))
+  if (!routeRes.ok || !routeJson?.ok) {
+    throw new Error(routeJson?.error || `Auto-route failed (HTTP ${routeRes.status})`)
+  }
+
+  const record: SyncedPhotoRecord = {
+    id: String(mediaId),
+    displayName: filename,
+    kind: String(routeJson.kind || 'photo'),
+    channel: String(routeJson.channel || cfg.mediaChannelSlug),
+    title: String(routeJson.title || filename),
+    extracted: routeJson.extracted ?? null,
+    syncedAt: new Date().toISOString(),
+  }
+  appendSyncLog(record)
+  return record
+}
+
+/** 1-tap camera snap → R2 upload → Gemini Flash auto-route (#receipts vs #media). */
+export async function quickSnapAndRoute(): Promise<SyncedPhotoRecord> {
+  const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera')
+  const photo = await Camera.getPhoto({
+    quality: 82,
+    width: 1600,
+    resultType: CameraResultType.Base64,
+    source: CameraSource.Camera,
+    correctOrientation: true,
+  })
+  if (!photo.base64String) throw new Error('No photo captured')
+  const blob = base64ToBlob(photo.base64String, 'image/jpeg')
+  const cfg = getCameraSyncConfig()
+  const filename = `nimue-snap-${Date.now()}.jpg`
+  return uploadAndAutoRouteBlob(blob, filename, undefined, undefined, cfg)
+}
+
+export interface FolderSyncSummary {
+  scanned: number
+  uploaded: number
+  skippedWifi?: boolean
+  records: SyncedPhotoRecord[]
+  errors: string[]
+}
+
+/** Scan configured device folder (photos only, skips videos) and upload/route new items. */
+export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; maxBatch?: number }): Promise<FolderSyncSummary> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Folder sync is available on Android devices.')
+  }
+  const cfg = getCameraSyncConfig()
+  const granted = await requestCameraSyncPermission()
+  if (!granted) {
+    throw new Error('Photo library permission is required to scan your camera folder.')
+  }
+
+  if (cfg.wifiOnly && !opts?.ignoreWifiCheck) {
+    const net = await CameraSyncNative.isOnWifi()
+    if (!net.wifi) {
+      return { scanned: 0, uploaded: 0, skippedWifi: true, records: [], errors: [] }
+    }
+  }
+
+  const scan = await CameraSyncNative.scanNewPhotos({
+    folder: cfg.folder || 'DCIM/Camera',
+    sinceMs: cfg.lastSyncedMs,
+    limit: opts?.maxBatch ?? 10,
+  })
+
+  const uploadedSet = getUploadedIds()
+  const candidates = (scan.photos || []).filter((p) => !uploadedSet.has(p.id))
+  const records: SyncedPhotoRecord[] = []
+  const errors: string[] = []
+  let newestMs = cfg.lastSyncedMs
+
+  for (const item of candidates) {
+    try {
+      const img = await CameraSyncNative.readPhotoBase64({ id: item.id, maxEdge: 1600, quality: 82 })
+      const blob = base64ToBlob(img.base64, img.mimeType || 'image/jpeg')
+      const rec = await uploadAndAutoRouteBlob(
+        blob,
+        item.displayName || `camera-${item.id}.jpg`,
+        img.width,
+        img.height,
+        cfg,
+      )
+      markUploadedId(item.id)
+      records.push(rec)
+      if (item.dateAddedMs > newestMs) newestMs = item.dateAddedMs
+    } catch (e) {
+      errors.push(`${item.displayName}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  if (records.length > 0) {
+    saveCameraSyncConfig({ lastSyncedMs: newestMs })
+  }
+
+  return {
+    scanned: scan.photos?.length ?? 0,
+    uploaded: records.length,
+    records,
+    errors,
+  }
+}

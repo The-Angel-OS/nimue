@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Register local plugins BEFORE super.onCreate() so the bridge picks them up.
         registerPlugin(AudioModePlugin.class);
+        registerPlugin(CameraSyncPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Allow the WebView to start audio/video capture without a prior user

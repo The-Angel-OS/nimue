@@ -1,0 +1,379 @@
+'use client'
+
+import React, { useEffect, useState } from 'react'
+import { PortalRibbon } from '@/components/PortalRibbon'
+import { listMyPortals, type MyPortal } from '@/lib/portals'
+import {
+  getCameraSyncConfig,
+  getSyncLog,
+  listDevicePhotoFolders,
+  quickSnapAndRoute,
+  saveCameraSyncConfig,
+  syncCameraFolderNow,
+  type CameraSyncConfig,
+  type SyncedPhotoRecord,
+} from '@/lib/cameraSync'
+
+export default function CameraSyncPage() {
+  const [cfg, setCfg] = useState<CameraSyncConfig | null>(null)
+  const [portals, setPortals] = useState<MyPortal[]>([])
+  const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
+  const [log, setLog] = useState<SyncedPhotoRecord[]>([])
+  const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders'>('none')
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [lastResult, setLastResult] = useState<SyncedPhotoRecord | null>(null)
+
+  useEffect(() => {
+    setCfg(getCameraSyncConfig())
+    setLog(getSyncLog())
+    listMyPortals()
+      .then((list) => setPortals(list))
+      .catch(() => {})
+  }, [])
+
+  function updateCfg(patch: Partial<CameraSyncConfig>) {
+    const next = saveCameraSyncConfig(patch)
+    setCfg(next)
+  }
+
+  async function handleLoadFolders() {
+    setBusy('folders')
+    setErr(null)
+    try {
+      const f = await listDevicePhotoFolders()
+      setFolders(f)
+      setStatusMsg(`Found ${f.length} photo folder${f.length === 1 ? '' : 's'} on device.`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleQuickSnap() {
+    setBusy('snap')
+    setErr(null)
+    setStatusMsg('Capturing & analyzing photo…')
+    try {
+      const rec = await quickSnapAndRoute()
+      setLastResult(rec)
+      setLog(getSyncLog())
+      setStatusMsg(`Routed "${rec.title}" → #${rec.channel}`)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/cancel/i.test(msg)) setErr(msg)
+      setStatusMsg(null)
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleSyncNow(ignoreWifi = false) {
+    setBusy('sync')
+    setErr(null)
+    setStatusMsg('Scanning camera folder (photos only)…')
+    try {
+      const res = await syncCameraFolderNow({ ignoreWifiCheck: ignoreWifi, maxBatch: 10 })
+      setLog(getSyncLog())
+      setCfg(getCameraSyncConfig())
+      if (res.skippedWifi) {
+        setStatusMsg('Skipped — Wi-Fi Only is enabled. Connect to Wi-Fi or tap "Sync Over Cellular".')
+      } else if (res.uploaded === 0) {
+        setStatusMsg(`Scanned ${res.scanned} recent photo${res.scanned === 1 ? '' : 's'} — all already synced!`)
+      } else {
+        setStatusMsg(`Synced ${res.uploaded} new photo${res.uploaded === 1 ? '' : 's'} to ${cfg?.targetPortalName || 'your portal'}!`)
+        if (res.records[0]) setLastResult(res.records[0])
+      }
+      if (res.errors.length) setErr(res.errors.join(' · '))
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+      setStatusMsg(null)
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  if (!cfg) return null
+
+  return (
+    <main style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 3rem', maxWidth: 620, margin: '0 auto' }}>
+      <PortalRibbon backHref="/" />
+
+      <header style={{ marginBottom: '1rem' }}>
+        <h1 style={{ fontSize: '1.45rem', letterSpacing: '0.18em', fontWeight: 700, color: 'var(--lcars-amber)', textShadow: '0 0 14px rgba(245,166,35,0.3)' }}>
+          SNAP &amp; CAMERA SYNC
+        </h1>
+        <p style={{ marginTop: 4, fontSize: '0.72rem', lineHeight: 1.5, color: 'var(--lcars-text-muted)' }}>
+          Snap receipts, fuel pumps, odometers, or travel photos — Gemini automatically routes receipts &amp; logs to <span style={{ color: 'var(--lcars-green)' }}>#{cfg.receiptsChannelSlug}</span> and photos to <span style={{ color: 'var(--lcars-blue)' }}>#{cfg.mediaChannelSlug}</span>.
+        </p>
+      </header>
+
+      {/* 1-Tap Quick-Snap CTA */}
+      <button
+        type="button"
+        disabled={busy !== 'none'}
+        onClick={() => void handleQuickSnap()}
+        style={{
+          width: '100%',
+          padding: '0.95rem 1.2rem',
+          borderRadius: 999,
+          border: 'none',
+          background: busy === 'snap' ? 'rgba(245,166,35,0.45)' : 'var(--lcars-amber)',
+          color: '#0a0a14',
+          fontSize: '0.82rem',
+          fontWeight: 700,
+          letterSpacing: '0.16em',
+          cursor: busy !== 'none' ? 'default' : 'pointer',
+          marginBottom: 12,
+        }}
+      >
+        {busy === 'snap' ? '⟳ UPLOADING & ANALYZING…' : '📷 SNAP RECEIPT / PHOTO NOW'}
+      </button>
+
+      {statusMsg && (
+        <div style={{ marginBottom: 10, padding: '0.65rem 0.85rem', borderRadius: 12, border: '1px solid rgba(34,204,136,0.35)', background: 'rgba(34,204,136,0.1)', color: 'var(--lcars-green)', fontSize: '0.76rem' }}>
+          {statusMsg}
+        </div>
+      )}
+      {err && (
+        <div style={{ marginBottom: 10, padding: '0.65rem 0.85rem', borderRadius: 12, border: '1px solid rgba(255,90,90,0.4)', background: 'rgba(255,60,60,0.1)', color: '#ffb4b4', fontSize: '0.76rem' }}>
+          {err}
+        </div>
+      )}
+
+      {lastResult && (
+        <div style={{ marginBottom: 14, padding: '0.85rem', borderRadius: 14, border: '1px solid rgba(245,166,35,0.35)', background: 'rgba(17,17,34,0.8)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--lcars-amber)' }}>
+            LAST ROUTED · #{lastResult.channel.toUpperCase()} ({lastResult.kind.toUpperCase()})
+          </div>
+          <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#eef2ff' }}>{lastResult.title}</div>
+          {lastResult.extracted && Object.keys(lastResult.extracted).length > 0 && (
+            <div style={{ fontSize: '0.72rem', color: 'var(--lcars-blue)' }}>
+              {Object.entries(lastResult.extracted)
+                .filter(([, v]) => Boolean(v))
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' · ')}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Auto-Sync Settings Card */}
+      <section style={{ padding: '1rem', borderRadius: 14, border: '1px solid rgba(153,204,255,0.22)', background: 'rgba(17,17,34,0.72)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontSize: '0.64rem', fontWeight: 700, letterSpacing: '0.18em', color: 'var(--lcars-blue)' }}>
+          CAMERA FOLDER SYNC SETTINGS (PHOTOS ONLY)
+        </div>
+
+        {/* Toggles */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <button type="button" onClick={() => updateCfg({ enabled: !cfg.enabled })} style={toggleBtn(cfg.enabled)}>
+            {cfg.enabled ? '● AUTO-SYNC: ON' : '○ AUTO-SYNC: OFF'}
+          </button>
+          <button type="button" onClick={() => updateCfg({ wifiOnly: !cfg.wifiOnly })} style={toggleBtn(cfg.wifiOnly)}>
+            {cfg.wifiOnly ? '● WI-FI ONLY' : '○ WI-FI + CELLULAR'}
+          </button>
+          <button type="button" onClick={() => updateCfg({ smartRouting: !cfg.smartRouting })} style={toggleBtn(cfg.smartRouting)}>
+            {cfg.smartRouting ? '● AI RECEIPT ROUTING' : '○ ALL TO MEDIA'}
+          </button>
+        </div>
+
+        {/* Source Folder */}
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <label style={lbl}>SOURCE FOLDER ON DEVICE</label>
+            <button
+              type="button"
+              disabled={busy !== 'none'}
+              onClick={() => void handleLoadFolders()}
+              style={{ background: 'transparent', border: 'none', color: 'var(--lcars-amber)', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', cursor: 'pointer' }}
+            >
+              {busy === 'folders' ? 'SCANNING…' : '↻ SCAN FOLDERS'}
+            </button>
+          </div>
+          {folders.length > 0 ? (
+            <select
+              value={cfg.folder}
+              onChange={(e) => updateCfg({ folder: e.target.value })}
+              style={inp}
+            >
+              {folders.map((f) => (
+                <option key={f.path} value={f.path}>
+                  {f.path} ({f.count} photos)
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type="text"
+              value={cfg.folder}
+              onChange={(e) => updateCfg({ folder: e.target.value })}
+              placeholder="DCIM/Camera"
+              style={inp}
+            />
+          )}
+        </div>
+
+        {/* Target Portal */}
+        {portals.length > 0 && (
+          <div>
+            <label style={lbl}>TARGET PORTAL</label>
+            <select
+              value={cfg.targetBaseUrl}
+              onChange={(e) => {
+                const p = portals.find((x) => x.baseUrl === e.target.value)
+                if (p) {
+                  updateCfg({
+                    targetBaseUrl: p.baseUrl,
+                    targetTenantId: p.tenantId,
+                    targetPortalName: p.name,
+                  })
+                }
+              }}
+              style={inp}
+            >
+              {portals.map((p) => (
+                <option key={p.baseUrl} value={p.baseUrl}>
+                  {p.name} ({p.role || 'member'})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Target Channels */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div>
+            <label style={lbl}>MEDIA CHANNEL</label>
+            <input
+              type="text"
+              value={cfg.mediaChannelSlug}
+              onChange={(e) => updateCfg({ mediaChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+              placeholder="media"
+              style={inp}
+            />
+          </div>
+          <div>
+            <label style={lbl}>RECEIPTS / LOGS CHANNEL</label>
+            <input
+              type="text"
+              value={cfg.receiptsChannelSlug}
+              onChange={(e) => updateCfg({ receiptsChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+              placeholder="receipts"
+              style={inp}
+            />
+          </div>
+        </div>
+
+        {/* Sync Actions */}
+        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <button
+            type="button"
+            disabled={busy !== 'none'}
+            onClick={() => void handleSyncNow(false)}
+            style={{
+              flex: 1,
+              padding: '0.75rem',
+              borderRadius: 999,
+              border: 'none',
+              background: 'var(--lcars-green)',
+              color: '#0a0a14',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.14em',
+              cursor: busy !== 'none' ? 'default' : 'pointer',
+            }}
+          >
+            {busy === 'sync' ? '⟳ SYNCING…' : '↻ SYNC FOLDER NOW'}
+          </button>
+          <button
+            type="button"
+            onClick={() => updateCfg({ lastSyncedMs: Date.now() - 24 * 60 * 60 * 1000 })}
+            title="Reset scan window to last 24 hours"
+            style={{
+              padding: '0.75rem 0.9rem',
+              borderRadius: 999,
+              border: '1px solid rgba(153,204,255,0.3)',
+              background: 'transparent',
+              color: 'var(--lcars-blue)',
+              fontSize: '0.62rem',
+              fontWeight: 700,
+              letterSpacing: '0.1em',
+              cursor: 'pointer',
+            }}
+          >
+            24H WINDOW
+          </button>
+        </div>
+      </section>
+
+      {/* Recent Synced History */}
+      {log.length > 0 && (
+        <section style={{ marginTop: 18 }}>
+          <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.18em', color: 'var(--lcars-text-muted)', marginBottom: 8 }}>
+            RECENTLY SYNCED ({log.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {log.slice(0, 15).map((item, idx) => (
+              <div
+                key={`${item.id}-${idx}`}
+                style={{
+                  padding: '0.7rem 0.85rem',
+                  borderRadius: 12,
+                  border: '1px solid rgba(153,204,255,0.16)',
+                  background: 'rgba(17,17,34,0.6)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#eef2ff' }}>{item.title}</span>
+                  <span style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.1em', color: item.channel === cfg.receiptsChannelSlug ? 'var(--lcars-green)' : 'var(--lcars-blue)' }}>
+                    #{item.channel}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>
+                  {item.kind} · {new Date(item.syncedAt).toLocaleString()}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  )
+}
+
+function toggleBtn(on: boolean): React.CSSProperties {
+  return {
+    padding: '0.38rem 0.72rem',
+    borderRadius: 999,
+    fontSize: '0.6rem',
+    fontWeight: 700,
+    letterSpacing: '0.1em',
+    border: `1px solid ${on ? 'var(--lcars-green)' : 'rgba(153,204,255,0.28)'}`,
+    background: on ? 'rgba(34,204,136,0.15)' : 'rgba(10,10,20,0.65)',
+    color: on ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+    cursor: 'pointer',
+  }
+}
+
+const lbl: React.CSSProperties = {
+  display: 'block',
+  fontSize: '0.56rem',
+  fontWeight: 700,
+  letterSpacing: '0.14em',
+  color: 'var(--lcars-text-muted)',
+  marginBottom: 4,
+}
+
+const inp: React.CSSProperties = {
+  width: '100%',
+  padding: '0.6rem 0.75rem',
+  borderRadius: 10,
+  border: '1px solid rgba(153,204,255,0.28)',
+  background: 'rgba(10,10,20,0.85)',
+  color: '#eef2ff',
+  fontSize: '0.84rem',
+}
