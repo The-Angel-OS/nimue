@@ -378,3 +378,40 @@ export async function compileTodaysPhotoblog(topic?: string): Promise<{
     editUrl: String(json.editUrl || ''),
   }
 }
+
+export interface PortalMediaUsage {
+  plan: string
+  exempt: boolean
+  storage: {
+    usedBytes: number
+    limitBytes: number | null
+    maxFileBytes: number
+    fileCount: number
+  }
+  aiVision: {
+    used: number
+    limit: number | null
+    remaining: number | null
+    month: string
+  }
+  photoblogAllowed: boolean
+}
+
+/** Fetch live storage + AI Vision quota snapshot for the target portal. */
+export async function fetchPortalMediaUsage(): Promise<PortalMediaUsage | null> {
+  const token = getAuthToken()
+  if (!token) return null
+  const cfg = getCameraSyncConfig()
+  const base = cfg.targetBaseUrl.replace(/\/$/, '')
+  const q = cfg.targetTenantId != null ? `?tenantId=${encodeURIComponent(String(cfg.targetTenantId))}` : ''
+  try {
+    const res = await fetch(`${base}/api/media-ops/usage${q}`, {
+      headers: { Authorization: `JWT ${token}` },
+    })
+    if (!res.ok) return null
+    const json = await res.json()
+    return json?.ok ? (json as PortalMediaUsage) : null
+  } catch {
+    return null
+  }
+}

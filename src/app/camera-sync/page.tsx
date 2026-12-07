@@ -5,6 +5,7 @@ import { PortalRibbon } from '@/components/PortalRibbon'
 import { listMyPortals, type MyPortal } from '@/lib/portals'
 import {
   compileTodaysPhotoblog,
+  fetchPortalMediaUsage,
   getCameraSyncConfig,
   getSyncLog,
   listDevicePhotoFolders,
@@ -12,22 +13,35 @@ import {
   saveCameraSyncConfig,
   syncCameraFolderNow,
   type CameraSyncConfig,
+  type PortalMediaUsage,
   type SyncedPhotoRecord,
 } from '@/lib/cameraSync'
+
+function formatBytesShort(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB'
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
 export default function CameraSyncPage() {
   const [cfg, setCfg] = useState<CameraSyncConfig | null>(null)
   const [portals, setPortals] = useState<MyPortal[]>([])
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
   const [log, setLog] = useState<SyncedPhotoRecord[]>([])
+  const [usage, setUsage] = useState<PortalMediaUsage | null>(null)
   const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders' | 'photoblog'>('none')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [lastResult, setLastResult] = useState<SyncedPhotoRecord | null>(null)
 
+  const refreshUsage = () => {
+    void fetchPortalMediaUsage().then(setUsage)
+  }
+
   useEffect(() => {
     setCfg(getCameraSyncConfig())
     setLog(getSyncLog())
+    refreshUsage()
     listMyPortals()
       .then((list) => setPortals(list))
       .catch(() => {})
@@ -36,6 +50,9 @@ export default function CameraSyncPage() {
   function updateCfg(patch: Partial<CameraSyncConfig>) {
     const next = saveCameraSyncConfig(patch)
     setCfg(next)
+    if (patch.targetBaseUrl !== undefined || patch.targetTenantId !== undefined) {
+      refreshUsage()
+    }
   }
 
   async function handleLoadFolders() {
@@ -60,6 +77,7 @@ export default function CameraSyncPage() {
       const rec = await quickSnapAndRoute()
       setLastResult(rec)
       setLog(getSyncLog())
+      refreshUsage()
       setStatusMsg(`Routed "${rec.title}" → #${rec.channel}`)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -93,6 +111,7 @@ export default function CameraSyncPage() {
       const res = await syncCameraFolderNow({ ignoreWifiCheck: ignoreWifi, maxBatch: 10 })
       setLog(getSyncLog())
       setCfg(getCameraSyncConfig())
+      refreshUsage()
       if (res.skippedWifi) {
         setStatusMsg('Skipped — Wi-Fi Only is enabled. Connect to Wi-Fi or tap "Sync Over Cellular".')
       } else if (res.uploaded === 0) {
@@ -124,6 +143,59 @@ export default function CameraSyncPage() {
           Snap receipts, fuel pumps, odometers, or travel photos — Gemini automatically routes receipts &amp; logs to <span style={{ color: 'var(--lcars-green)' }}>#{cfg.receiptsChannelSlug}</span> and photos to <span style={{ color: 'var(--lcars-blue)' }}>#{cfg.mediaChannelSlug}</span>.
         </p>
       </header>
+
+      {/* Store-compliant Plan & Usage Meter */}
+      {usage && (
+        <section
+          style={{
+            marginBottom: 14,
+            padding: '0.8rem 0.9rem',
+            borderRadius: 14,
+            border: '1px solid rgba(153,204,255,0.22)',
+            background: 'rgba(17,17,34,0.75)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em' }}>
+            <span style={{ color: 'var(--lcars-amber)' }}>
+              PLAN: {usage.plan.toUpperCase()}{usage.exempt ? ' · UNLIMITED' : ''}
+            </span>
+            <span style={{ color: 'var(--lcars-blue)' }}>
+              AI SCANS: {usage.aiVision.used}{usage.aiVision.limit != null ? ` / ${usage.aiVision.limit}` : ' / ∞'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: '#dce4ff' }}>
+            <span>
+              Storage: <strong>{formatBytesShort(usage.storage.usedBytes)}</strong>
+              {usage.storage.limitBytes != null ? ` / ${formatBytesShort(usage.storage.limitBytes)}` : ' (unlimited)'}
+            </span>
+            <span style={{ color: 'var(--lcars-text-muted)' }}>
+              {usage.storage.fileCount} files
+            </span>
+          </div>
+          {usage.storage.limitBytes != null && (
+            <div style={{ height: 5, width: '100%', borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.min(100, Math.max(2, (usage.storage.usedBytes / usage.storage.limitBytes) * 100))}%`,
+                  background:
+                    usage.storage.usedBytes / usage.storage.limitBytes > 0.9
+                      ? 'var(--lcars-red)'
+                      : 'var(--lcars-green)',
+                }}
+              />
+            </div>
+          )}
+          {!usage.exempt && usage.plan === 'free' && (
+            <div style={{ fontSize: '0.64rem', color: 'var(--lcars-text-muted)', lineHeight: 1.4 }}>
+              Starter plan includes 100 MB storage &amp; 5 AI receipt scans/month. Manage your portal plan in your account for expanded allowances.
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 1-Tap Quick-Snap CTA */}
       <button
