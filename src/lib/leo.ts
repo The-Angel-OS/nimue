@@ -41,31 +41,40 @@ export interface LeoChannel {
 }
 
 /**
- * Resolve the user↔LEO DM channel on the active enterprise — the SAME channel
- * the web client uses. Sending LEO messages with this space+channel means Nimue's
- * conversations persist to the "Direct Messages" space and mirror onto the AI Bus,
- * so they're observable in Spaces with no Nimue-specific distinction.
+ * Canonical Private LEO channel (`dm-{userId}-leo`) — anchored to the root
+ * Angel OS portal (spacesangels.com) so Brochure Chat Bubble, Dashboard Sidebar,
+ * Spaces DM, and Nimue all share the EXACT same live thread.
  */
 export async function resolveLeoChannel(): Promise<LeoChannel | null> {
-  return resolveAgentChannel('leo')
+  return resolveCanonicalLeoChannel()
 }
 
 /**
- * Nimue's OWN channel (dm-{user}-nimue) — the device client agent, distinct from
- * the LEO Guardian Angel channel. The GuardianDelta talks HERE; LEO is the deeper
- * guardian she brokers to. Same brain (remote inference) for now, own thread.
+ * Unified (v1.2.80): Nimue's Delta face shares the same canonical `dm-{userId}-leo`
+ * thread so conversations never split across separate agent channels.
  */
 export async function resolveNimueChannel(): Promise<LeoChannel | null> {
-  return resolveAgentChannel('nimue')
+  return resolveCanonicalLeoChannel()
 }
 
-async function resolveAgentChannel(agent: 'leo' | 'nimue'): Promise<LeoChannel | null> {
-  const ent = getCurrentEnterprise()
-  const res = await apiFetch('/api/dm/find-or-create', {
+async function resolveCanonicalLeoChannel(): Promise<LeoChannel | null> {
+  const { getAuthToken } = await import('./payload-client')
+  const token = getAuthToken()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `JWT ${token}`
+
+  // Anchor to root spacesangels.com so Private LEO is identical regardless of
+  // which community portal the user is currently browsing.
+  const res = await fetch('https://www.spacesangels.com/api/dm/find-or-create', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ targetUserId: 'leo' }),
+  }).catch(() => apiFetch('/api/dm/find-or-create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ targetUserId: agent, ...(ent.tenantId != null ? { tenantId: ent.tenantId } : {}) }),
-  })
+    body: JSON.stringify({ targetUserId: 'leo' }),
+  }))
+
   if (!res.ok) return null
   const data = await res.json().catch(() => null)
   const slug = data?.channel?.slug

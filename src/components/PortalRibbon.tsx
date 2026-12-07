@@ -6,6 +6,7 @@
  */
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { fetchOnlineUsers, pingPresence } from '@/lib/presence'
 
 export interface PortalRibbonProps {
   /** Parent route in the navigational hierarchy (e.g. "/spaces", "/works", "/posts"). */
@@ -22,6 +23,23 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
   const router = useRouter()
   const [name, setName] = useState<string>('')
   const [host, setHost] = useState<string>('')
+  const [onlineCount, setOnlineCount] = useState<number>(0)
+
+  useEffect(() => {
+    let live = true
+    const beat = () => {
+      void pingPresence(typeof window !== 'undefined' ? window.location.pathname : '/nimue')
+      void fetchOnlineUsers(90).then((r) => {
+        if (live) setOnlineCount(r.count)
+      })
+    }
+    beat()
+    const timer = setInterval(beat, 35_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [])
 
   const showUp = Boolean(onBack || (backHref && backHref !== '/'))
 
@@ -136,6 +154,35 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
           >
             <span aria-hidden="true" style={{ fontSize: '0.82rem', lineHeight: 1 }}>⌂</span>
             <span>HOME</span>
+          </button>
+        )}
+
+        {onlineCount > 0 && (
+          <button
+            type="button"
+            onClick={() => router.push('/circle')}
+            title={`${onlineCount} online now`}
+            aria-label={`${onlineCount} online now — view Circle`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '0.26rem 0.5rem',
+              minHeight: 30,
+              borderRadius: 999,
+              border: '1px solid rgba(34,204,136,0.35)',
+              background: 'rgba(34,204,136,0.12)',
+              color: 'var(--lcars-green)',
+              fontSize: '0.56rem',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              cursor: 'pointer',
+              flexShrink: 0,
+              WebkitTapHighlightColor: 'transparent',
+            }}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--lcars-green)' }} />
+            <span>{onlineCount}</span>
           </button>
         )}
 
