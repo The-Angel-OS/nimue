@@ -2,6 +2,13 @@
 
 import React, { useEffect, useState } from 'react'
 import { PortalRibbon } from '@/components/PortalRibbon'
+import {
+  isIapSupported,
+  loadIapPlanOptions,
+  purchaseIapPlan,
+  restoreIapPurchases,
+  type IapPlanOption,
+} from '@/lib/iap'
 import { listMyPortals, type MyPortal } from '@/lib/portals'
 import {
   compileTodaysPhotoblog,
@@ -29,7 +36,9 @@ export default function CameraSyncPage() {
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
   const [log, setLog] = useState<SyncedPhotoRecord[]>([])
   const [usage, setUsage] = useState<PortalMediaUsage | null>(null)
-  const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders' | 'photoblog'>('none')
+  const [iapOptions, setIapOptions] = useState<IapPlanOption[]>([])
+  const [iapOpen, setIapOpen] = useState(false)
+  const [busy, setBusy] = useState<'none' | 'snap' | 'sync' | 'folders' | 'photoblog' | 'iap'>('none')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [lastResult, setLastResult] = useState<SyncedPhotoRecord | null>(null)
@@ -83,6 +92,67 @@ export default function CameraSyncPage() {
       const msg = e instanceof Error ? e.message : String(e)
       if (!/cancel/i.test(msg)) setErr(msg)
       setStatusMsg(null)
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleOpenUpgrade() {
+    if (!isIapSupported()) return
+    setBusy('iap')
+    setErr(null)
+    try {
+      const opts = await loadIapPlanOptions({
+        tenantId: cfg?.targetTenantId,
+        portalSlug: cfg?.targetPortalName,
+      })
+      setIapOptions(opts)
+      setIapOpen(true)
+      if (opts.length === 0) {
+        setStatusMsg('Store subscriptions are activating — please check back shortly.')
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleBuyPlan(opt: IapPlanOption) {
+    setBusy('iap')
+    setErr(null)
+    try {
+      await purchaseIapPlan(opt, {
+        tenantId: cfg?.targetTenantId,
+        portalSlug: cfg?.targetPortalName,
+      })
+      setIapOpen(false)
+      setStatusMsg(`Subscribed to ${opt.title}! Syncing your portal plan…`)
+      setTimeout(refreshUsage, 2000)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/cancel/i.test(msg)) setErr(msg)
+    } finally {
+      setBusy('none')
+    }
+  }
+
+  async function handleRestorePlans() {
+    setBusy('iap')
+    setErr(null)
+    try {
+      const res = await restoreIapPurchases({
+        tenantId: cfg?.targetTenantId,
+        portalSlug: cfg?.targetPortalName,
+      })
+      setStatusMsg(
+        res.activeEntitlements.length > 0
+          ? `Restored active plan (${res.activeEntitlements.join(', ')}).`
+          : 'No prior Google Play subscriptions found for this account.',
+      )
+      setTimeout(refreshUsage, 1500)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy('none')
     }
@@ -190,8 +260,81 @@ export default function CameraSyncPage() {
             </div>
           )}
           {!usage.exempt && usage.plan === 'free' && (
-            <div style={{ fontSize: '0.64rem', color: 'var(--lcars-text-muted)', lineHeight: 1.4 }}>
-              Starter plan includes 100 MB storage &amp; 5 AI receipt scans/month. Manage your portal plan in your account for expanded allowances.
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: '0.64rem', color: 'var(--lcars-text-muted)', lineHeight: 1.4 }}>
+                Starter plan includes 100 MB storage &amp; 5 AI receipt scans/month.
+                {isIapSupported()
+                  ? ' Upgrade via Google Play to unlock 5 GB+ storage, 300+ AI scans, and the AI Photoblog Compiler.'
+                  : ' Manage your portal plan in your account for expanded allowances.'}
+              </div>
+              {isIapSupported() && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={busy !== 'none'}
+                    onClick={() => void handleOpenUpgrade()}
+                    style={{
+                      padding: '0.42rem 0.85rem',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: 'var(--lcars-amber)',
+                      color: '#0a0a14',
+                      fontSize: '0.62rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.12em',
+                      cursor: busy !== 'none' ? 'default' : 'pointer',
+                    }}
+                  >
+                    {busy === 'iap' ? 'LOADING…' : '★ UPGRADE PLAN'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy !== 'none'}
+                    onClick={() => void handleRestorePlans()}
+                    style={{
+                      padding: '0.42rem 0.75rem',
+                      borderRadius: 999,
+                      border: '1px solid rgba(153,204,255,0.35)',
+                      background: 'transparent',
+                      color: 'var(--lcars-blue)',
+                      fontSize: '0.6rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.1em',
+                      cursor: busy !== 'none' ? 'default' : 'pointer',
+                    }}
+                  >
+                    RESTORE
+                  </button>
+                </div>
+              )}
+              {iapOpen && iapOptions.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  {iapOptions.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={busy !== 'none'}
+                      onClick={() => void handleBuyPlan(opt)}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: 10,
+                        border: '1px solid rgba(245,166,35,0.45)',
+                        background: 'rgba(245,166,35,0.1)',
+                        color: '#eef2ff',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: busy !== 'none' ? 'default' : 'pointer',
+                      }}
+                    >
+                      <span>{opt.title}</span>
+                      <span style={{ color: 'var(--lcars-amber)' }}>{opt.priceString}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>

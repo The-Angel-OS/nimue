@@ -47,6 +47,9 @@ importers:
       '@capacitor/status-bar':
         specifier: ^7.0.0
         version: 7.0.6(@capacitor/core@7.6.6)
+      '@revenuecat/purchases-capacitor':
+        specifier: ^11.3.3
+        version: 11.3.3(@capacitor/core@7.6.6)
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
@@ -636,6 +639,14 @@ packages:
 
   '@prettier/plugin-xml@2.2.0':
     resolution: {integrity: sha512-UWRmygBsyj4bVXvDiqSccwT1kmsorcwQwaIy30yVh8T+Gspx4OlC0shX1y+ZuwXZvgnafmpRYKks0bAu9urJew==}
+
+  '@revenuecat/purchases-capacitor@11.3.3':
+    resolution: {integrity: sha512-r6lnmv1j+YXYqkGsfqvvJ5jj1NbK5GB0bHaHU2EQSw+Ha2mpMWxMYmr9hHEe0MjQH69JwAGasMMmc3E19LfONw==}
+    peerDependencies:
+      '@capacitor/core': '>=7.0.0'
+
+  '@revenuecat/purchases-typescript-internal-esm@17.55.2':
+    resolution: {integrity: sha512-56aN2qT0/Mac5tGRkxcTBEtTJTeg5CvEA3AWNdPcQ+9vzj8OTS3yFdcvDZdCncWyx9PZ5jQUk7GgDggBA/P01A==}
 
   '@rollup/rollup-darwin-arm64@4.44.0':
     resolution: {integrity: sha512-VGF3wy0Eq1gcEIkSCr8Ke03CWT+Pm2yveKLaDvq51pPpZza3JX/ClxXOCmTYYq3us5MvEuNRTaeyFThCKRQhOA==}
@@ -3143,6 +3154,13 @@ snapshots:
     dependencies:
       '@xml-tools/parser': 1.0.11
       prettier: 2.8.8
+
+  '@revenuecat/purchases-capacitor@11.3.3(@capacitor/core@7.6.6)':
+    dependencies:
+      '@capacitor/core': 7.6.6
+      '@revenuecat/purchases-typescript-internal-esm': 17.55.2
+
+  '@revenuecat/purchases-typescript-internal-esm@17.55.2': {}
 
   '@rollup/rollup-darwin-arm64@4.44.0':
     optional: true

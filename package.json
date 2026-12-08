@@ -29,6 +29,7 @@
     "@capacitor/preferences": "^7.0.0",
     "@capacitor/splash-screen": "^7.0.0",
     "@capacitor/status-bar": "^7.0.0",
+    "@revenuecat/purchases-capacitor": "^11.3.3",
     "cross-env": "^7.0.3",
     "drizzle-orm": "^0.44.7",
     "jeep-sqlite": "^2.8.0",
