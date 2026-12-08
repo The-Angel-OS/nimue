@@ -3,7 +3,13 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { listPostCategories, listPosts, type PostCategoryOption, type PostItem } from '@/lib/posts'
+import {
+  listPostCategories,
+  listPosts,
+  savePostNavList,
+  type PostCategoryOption,
+  type PostItem,
+} from '@/lib/posts'
 
 type FeedKind = 'all' | 'videos' | 'posts'
 
@@ -39,6 +45,7 @@ export default function PostsPage() {
       .then((res) => {
         if (!live) return
         setPosts(res.docs)
+        savePostNavList(res.docs.map((d) => d.id))
         setHasMore(res.hasNextPage)
         setTotal(res.totalDocs)
       })
@@ -58,7 +65,11 @@ export default function PostsPage() {
     try {
       const next = page + 1
       const res = await listPosts({ page: next, limit: 20, search: debouncedQuery, kind, categoryId: categoryId || undefined, sortOrder })
-      setPosts((prev) => [...(prev ?? []), ...res.docs])
+      setPosts((prev) => {
+        const merged = [...(prev ?? []), ...res.docs]
+        savePostNavList(merged.map((d) => d.id))
+        return merged
+      })
       setPage(next)
       setHasMore(res.hasNextPage)
       setTotal(res.totalDocs)
@@ -245,7 +256,7 @@ export default function PostsPage() {
                   color: 'inherit',
                 }}
               >
-                {p.thumbnailUrl && (
+                {p.thumbnailUrl ? (
                   <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: '#05050b', overflow: 'hidden' }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -270,7 +281,7 @@ export default function PostsPage() {
                           letterSpacing: '0.12em',
                         }}
                       >
-                        ▶ VIDEO
+                        {p.durationLabel ? `▶ ${p.durationLabel}` : '▶ VIDEO'}
                       </span>
                     )}
                     {p.access !== 'public' && (
@@ -292,6 +303,51 @@ export default function PostsPage() {
                         🔒 MEMBERS
                       </span>
                     )}
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      position: 'relative',
+                      width: '100%',
+                      aspectRatio: '16 / 9',
+                      background: 'linear-gradient(135deg, #0a0a18 0%, #121830 55%, #0c263b 100%)',
+                      padding: '0.85rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      borderBottom: '1px solid rgba(153,204,255,0.16)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        alignSelf: 'flex-start',
+                        padding: '0.18rem 0.55rem',
+                        borderRadius: 999,
+                        background: 'rgba(153,204,255,0.14)',
+                        border: '1px solid rgba(153,204,255,0.35)',
+                        color: 'var(--lcars-blue)',
+                        fontSize: '0.54rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.14em',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {p.categories[0] || 'BRIEFING'}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        lineHeight: 1.3,
+                        color: '#eef2ff',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {p.title}
+                    </span>
                   </div>
                 )}
 

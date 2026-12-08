@@ -1,19 +1,67 @@
 'use client'
 
-import React, { Suspense, useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { formatTimestamp, getPostById, type PostItem } from '@/lib/posts'
+import {
+  formatTimestamp,
+  getPostById,
+  getPostNavList,
+  listPosts,
+  savePostNavList,
+  type PostItem,
+} from '@/lib/posts'
 
 function PostDetailInner() {
+  const router = useRouter()
   const sp = useSearchParams()
   const id = sp.get('id') || ''
 
   const [post, setPost] = useState<PostItem | null>(null)
+  const [navIds, setNavIds] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [startSec, setStartSec] = useState(0)
   const [transcriptOpen, setTranscriptOpen] = useState(false)
   const [transcriptFilter, setTranscriptFilter] = useState('')
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    const cached = getPostNavList()
+    if (cached.length > 0 && (!id || cached.includes(id))) {
+      setNavIds(cached)
+      return
+    }
+    let live = true
+    listPosts({ page: 1, limit: 40 })
+      .then((res) => {
+        if (!live) return
+        const ids = res.docs.map((d) => d.id)
+        savePostNavList(ids)
+        setNavIds(ids)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [id])
+
+  const currentIndex = id ? navIds.indexOf(id) : -1
+  const prevId = currentIndex > 0 ? navIds[currentIndex - 1] : null
+  const nextId = currentIndex >= 0 && currentIndex < navIds.length - 1 ? navIds[currentIndex + 1] : null
+
+  const goToPost = useCallback(
+    (targetId: string | null) => {
+      if (!targetId) return
+      setStartSec(0)
+      setTranscriptOpen(false)
+      setTranscriptFilter('')
+      router.replace(`/posts/view?id=${encodeURIComponent(targetId)}`)
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    },
+    [router],
+  )
 
   useEffect(() => {
     if (!id) {
@@ -23,6 +71,8 @@ function PostDetailInner() {
     let live = true
     setPost(null)
     setErr(null)
+    setStartSec(0)
+    setTranscriptOpen(false)
     getPostById(id)
       .then((p) => {
         if (live) setPost(p)
@@ -35,6 +85,38 @@ function PostDetailInner() {
     }
   }, [id])
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === 'ArrowLeft' && prevId) goToPost(prevId)
+      if (e.key === 'ArrowRight' && nextId) goToPost(nextId)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [prevId, nextId, goToPost])
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    if (!t) return
+    touchStartRef.current = { x: t.clientX, y: t.clientY }
+  }
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    const t = e.changedTouches[0]
+    if (!start || !t) return
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    // Require deliberate horizontal swipe so vertical scrolling never misfires
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return
+    if (dx < 0 && nextId) {
+      goToPost(nextId)
+    } else if (dx > 0 && prevId) {
+      goToPost(prevId)
+    }
+  }
+
   async function openExternal(url: string) {
     try {
       const { Browser } = await import('@capacitor/browser')
@@ -44,9 +126,83 @@ function PostDetailInner() {
     }
   }
 
+  const renderNavBar = () => {
+    if (currentIndex < 0 || navIds.length <= 1) return null
+    return (
+      <div
+        style={{
+          maxWidth: 760,
+          margin: '0 auto 12px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <button
+          type="button"
+          disabled={!prevId}
+          onClick={() => goToPost(prevId)}
+          style={{
+            padding: '0.42rem 0.85rem',
+            borderRadius: 999,
+            border: `1px solid ${prevId ? 'rgba(153,204,255,0.45)' : 'rgba(153,204,255,0.14)'}`,
+            background: prevId ? 'rgba(17,17,34,0.78)' : 'rgba(17,17,34,0.3)',
+            color: prevId ? 'var(--lcars-blue)' : 'var(--lcars-text-muted)',
+            fontSize: '0.64rem',
+            fontWeight: 700,
+            letterSpacing: '0.14em',
+            cursor: prevId ? 'pointer' : 'default',
+            opacity: prevId ? 1 : 0.45,
+          }}
+        >
+          ‹ PREV
+        </button>
+
+        <span
+          style={{
+            fontSize: '0.6rem',
+            fontFamily: 'monospace',
+            letterSpacing: '0.14em',
+            color: 'var(--lcars-text-muted)',
+            textTransform: 'uppercase',
+          }}
+        >
+          {currentIndex + 1} / {navIds.length} · SWIPE ⇄
+        </span>
+
+        <button
+          type="button"
+          disabled={!nextId}
+          onClick={() => goToPost(nextId)}
+          style={{
+            padding: '0.42rem 0.85rem',
+            borderRadius: 999,
+            border: `1px solid ${nextId ? 'rgba(245,166,35,0.5)' : 'rgba(153,204,255,0.14)'}`,
+            background: nextId ? 'rgba(245,166,35,0.12)' : 'rgba(17,17,34,0.3)',
+            color: nextId ? 'var(--lcars-amber)' : 'var(--lcars-text-muted)',
+            fontSize: '0.64rem',
+            fontWeight: 700,
+            letterSpacing: '0.14em',
+            cursor: nextId ? 'pointer' : 'default',
+            opacity: nextId ? 1 : 0.45,
+          }}
+        >
+          NEXT ›
+        </button>
+      </div>
+    )
+  }
+
   return (
-    <main style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 3rem' }}>
+    <main
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 3rem' }}
+    >
       <PortalRibbon backHref="/posts" backLabel="POSTS" />
+
+      {renderNavBar()}
 
       {err && <p style={{ color: 'var(--lcars-red)', fontSize: '0.82rem' }}>{err}</p>}
       {!err && !post && (
@@ -123,6 +279,11 @@ function PostDetailInner() {
             </h1>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6, fontSize: '0.62rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)' }}>
               {post.date && <span>{new Date(post.date).toLocaleDateString()}</span>}
+              {post.durationLabel && (
+                <span style={{ color: 'var(--lcars-amber)', fontFamily: 'monospace' }}>
+                  · ⏱ {post.durationLabel}
+                </span>
+              )}
               {post.categories.length > 0 && (
                 <span style={{ color: 'var(--lcars-blue)' }}>· {post.categories.join(' · ')}</span>
               )}

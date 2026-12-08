@@ -14,6 +14,8 @@ export interface PostItem {
   sourceUrl?: string
   sourceType?: string
   youtubeId: string | null
+  durationSeconds?: number | null
+  durationLabel?: string | null
   thumbnailUrl: string | null
   date: string | null
   access: string
@@ -21,6 +23,31 @@ export interface PostItem {
   excerpt: string
   bodyParagraphs: string[]
   transcripts: Array<{ title: string; segments: TranscriptSegment[]; rawText?: string }>
+}
+
+const POST_NAV_KEY = 'nimue_post_nav_ids'
+
+/** Persist the currently filtered Posts list order for swipe left/right navigation in /posts/view. */
+export function savePostNavList(ids: string[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    const unique = Array.from(new Set(ids.map((id) => String(id).trim()).filter(Boolean)))
+    window.sessionStorage.setItem(POST_NAV_KEY, JSON.stringify(unique))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getPostNavList(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.sessionStorage.getItem(POST_NAV_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : []
+  } catch {
+    return []
+  }
 }
 
 /** Extract an 11-character YouTube video ID from watch, youtu.be, shorts, live, or embed URLs. */
@@ -113,6 +140,13 @@ function mapDoc(doc: any): PostItem {
 
   const metaDesc = typeof doc?.meta?.description === 'string' ? doc.meta.description.trim() : ''
   const excerpt = metaDesc || bodyParagraphs[0] || ''
+  const durationSeconds =
+    typeof doc?.durationSeconds === 'number' && Number.isFinite(doc.durationSeconds) && doc.durationSeconds > 0
+      ? Math.floor(doc.durationSeconds)
+      : null
+  const durationLabel =
+    (typeof doc?.videoMeta?.durationLabel === 'string' && doc.videoMeta.durationLabel.trim()) ||
+    (durationSeconds ? formatTimestamp(durationSeconds) : null)
 
   return {
     id: String(doc?.id ?? ''),
@@ -121,6 +155,8 @@ function mapDoc(doc: any): PostItem {
     sourceUrl,
     sourceType: typeof doc?.sourceType === 'string' ? doc.sourceType : undefined,
     youtubeId,
+    durationSeconds,
+    durationLabel,
     thumbnailUrl,
     date: doc?.publishedAt || doc?.createdAt || null,
     access: String(doc?.access ?? 'public'),
