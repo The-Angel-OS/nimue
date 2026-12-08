@@ -55,9 +55,20 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
     visible: true,
   },
   {
-    id: 'home-posts',
+    id: 'home-bible',
     switchboardId: 'home',
     itemNumber: 3,
+    itemText: '📖 BIBLE READER',
+    command: 1,
+    argument: '/works/read?soul=kjv',
+    accent: 'var(--lcars-amber)',
+    span: 'half',
+    visible: true,
+  },
+  {
+    id: 'home-posts',
+    switchboardId: 'home',
+    itemNumber: 4,
     itemText: 'POSTS & VIDEOS',
     command: 1,
     argument: '/posts',
@@ -68,7 +79,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'home-media',
     switchboardId: 'home',
-    itemNumber: 4,
+    itemNumber: 5,
     itemText: 'MEDIA GALLERY',
     command: 1,
     argument: '/media',
@@ -79,7 +90,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'home-works',
     switchboardId: 'home',
-    itemNumber: 5,
+    itemNumber: 6,
     itemText: 'THE LIBRARY',
     command: 1,
     argument: '/works',
@@ -90,7 +101,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'home-portals',
     switchboardId: 'home',
-    itemNumber: 6,
+    itemNumber: 7,
     itemText: 'MY PORTALS',
     command: 1,
     argument: '/portals',
@@ -101,7 +112,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'home-circle',
     switchboardId: 'home',
-    itemNumber: 7,
+    itemNumber: 8,
     itemText: 'CIRCLE & TEAM',
     command: 1,
     argument: '/circle',
@@ -112,7 +123,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'home-settings',
     switchboardId: 'home',
-    itemNumber: 8,
+    itemNumber: 9,
     itemText: '⚙ SETTINGS',
     command: 2,
     argument: '/settings',
@@ -123,9 +134,20 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
 
   // ── SETTINGS SWITCHBOARD ───────────────────────────────────────────────────
   {
-    id: 'set-camera-sync',
+    id: 'set-home',
     switchboardId: 'settings',
     itemNumber: 1,
+    itemText: '⌂ HOME',
+    command: 1,
+    argument: '/',
+    accent: 'var(--lcars-blue)',
+    span: 'full',
+    visible: true,
+  },
+  {
+    id: 'set-camera-sync',
+    switchboardId: 'settings',
+    itemNumber: 2,
     itemText: '📷 SNAP & CAMERA SYNC',
     command: 1,
     argument: '/camera-sync',
@@ -136,7 +158,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'set-create-portal',
     switchboardId: 'settings',
-    itemNumber: 2,
+    itemNumber: 3,
     itemText: '🚀 + CREATE PORTAL',
     command: 1,
     argument: '/start',
@@ -147,7 +169,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'set-activity',
     switchboardId: 'settings',
-    itemNumber: 3,
+    itemNumber: 4,
     itemText: '📜 ACTIVITY LOG',
     command: 1,
     argument: '/activity',
@@ -158,7 +180,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
   {
     id: 'set-account',
     switchboardId: 'settings',
-    itemNumber: 4,
+    itemNumber: 5,
     itemText: '👤 ACCOUNT',
     command: 1,
     argument: '/login',
@@ -252,6 +274,17 @@ async function writeAllToFallback(items: SwitchboardItem[]): Promise<void> {
   }
 }
 
+function mergeMissingCoreDefaults(rows: SwitchboardItem[]): SwitchboardItem[] {
+  const existingIds = new Set(rows.map((r) => r.id))
+  const additions: SwitchboardItem[] = []
+  for (const def of DEFAULT_SWITCHBOARD_ITEMS) {
+    if ((def.id === 'home-bible' || def.id === 'set-home') && !existingIds.has(def.id)) {
+      additions.push({ ...def })
+    }
+  }
+  return additions.length > 0 ? [...additions, ...rows] : rows
+}
+
 export async function listAllSwitchboardItems(): Promise<SwitchboardItem[]> {
   const db = await getNativeSqliteDb()
   if (db) {
@@ -271,14 +304,60 @@ export async function listAllSwitchboardItems(): Promise<SwitchboardItem[]> {
         visible: Number(r.visible ?? 1) === 1,
       }))
       if (rows.length > 0) {
-        void writeAllToFallback(rows)
-        return rows
+        const merged = mergeMissingCoreDefaults(rows)
+        void writeAllToFallback(merged)
+        return merged
       }
     } catch {
       /* fall through to fallback */
     }
   }
-  return readAllFromFallback()
+  return mergeMissingCoreDefaults(await readAllFromFallback())
+}
+
+export function channelPinId(spaceId: string, channelSlug: string): string {
+  return `pin-ch-${spaceId}-${channelSlug}`
+}
+
+export async function isChannelPinnedToHome(
+  spaceId: string,
+  channelSlug: string,
+): Promise<boolean> {
+  if (!spaceId || !channelSlug) return false
+  const all = await listAllSwitchboardItems()
+  const targetId = channelPinId(spaceId, channelSlug)
+  return all.some((i) => i.id === targetId && i.switchboardId === 'home' && i.visible)
+}
+
+export async function togglePinChannelToHome(params: {
+  spaceId: string
+  channelSlug: string
+  channelName: string
+  spaceName?: string
+}): Promise<boolean> {
+  const all = await listAllSwitchboardItems()
+  const targetId = channelPinId(params.spaceId, params.channelSlug)
+  const exists = all.some((i) => i.id === targetId && i.switchboardId === 'home' && i.visible)
+  if (exists) {
+    const next = all.filter((i) => i.id !== targetId)
+    await saveAllSwitchboardItems(next)
+    return false
+  }
+  const route = `/chat?space=${encodeURIComponent(params.spaceId)}&channel=${encodeURIComponent(params.channelSlug)}&name=${encodeURIComponent(params.channelName)}${params.spaceName ? `&space_name=${encodeURIComponent(params.spaceName)}` : ''}`
+  const homeCount = all.filter((i) => i.switchboardId === 'home').length
+  const added: SwitchboardItem = {
+    id: targetId,
+    switchboardId: 'home',
+    itemNumber: homeCount + 1,
+    itemText: `★ #${params.channelName.toUpperCase()}`,
+    command: 1,
+    argument: route,
+    accent: 'var(--lcars-amber)',
+    span: 'half',
+    visible: true,
+  }
+  await saveAllSwitchboardItems([...all.filter((i) => i.id !== targetId), added])
+  return true
 }
 
 export async function listSwitchboardPane(pane: 'home' | 'settings'): Promise<SwitchboardItem[]> {

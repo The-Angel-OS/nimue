@@ -16,6 +16,7 @@ import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
 import { ChatMarkdown } from '@/components/ChatMarkdown'
 import { PortalRibbon } from '@/components/PortalRibbon'
+import { isChannelPinnedToHome, togglePinChannelToHome } from '@/lib/switchboard'
 import { useDictation, useSpeech } from '@/lib/speech'
 import { apiFetch } from '@/lib/payload-client'
 
@@ -91,6 +92,26 @@ function ChatInner() {
   const [newCount, setNewCount] = useState(0)
   const [reported, setReported] = useState<Set<string | number>>(new Set())
   const [switcher, setSwitcher] = useState(false)
+  const [pinnedToHome, setPinnedToHome] = useState(false)
+
+  useEffect(() => {
+    if (!spaceId || !channelSlug || reserved) {
+      setPinnedToHome(false)
+      return
+    }
+    isChannelPinnedToHome(spaceId, channelSlug).then(setPinnedToHome).catch(() => {})
+  }, [spaceId, channelSlug, reserved])
+
+  async function handleTogglePin() {
+    if (!spaceId || !channelSlug) return
+    const next = await togglePinChannelToHome({
+      spaceId,
+      channelSlug,
+      channelName,
+      spaceName,
+    })
+    setPinnedToHome(next)
+  }
   const [channels, setChannels] = useState<Channel[] | null>(null)
   const [dms, setDms] = useState<Channel[] | null>(null)
   // meRef for closures (the poll filter, which must not capture a stale value);
@@ -662,6 +683,33 @@ function ChatInner() {
           </Link>
           <button type="button" onClick={openSwitcher} style={{ marginTop: 4, padding: 0, border: 'none', background: 'transparent', fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)', cursor: 'pointer', textAlign: 'left', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} aria-label="Switch channel"># {channelName} <span style={{ fontSize: '0.7rem', color: 'var(--lcars-text-muted)' }}>▾</span></button>
         </div>
+        {/* Pin favorite channel to Home Switchboard */}
+        {spaceId && channelSlug && !reserved && (
+          <button
+            type="button"
+            onClick={() => void handleTogglePin()}
+            aria-label={pinnedToHome ? 'Unpin channel from Home' : 'Pin channel to Home'}
+            title={pinnedToHome ? 'Pinned to Home Switchboard (tap to unpin)' : 'Pin channel to Home Switchboard'}
+            style={{
+              flexShrink: 0,
+              marginTop: 2,
+              marginRight: 6,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 34,
+              height: 34,
+              borderRadius: 9,
+              border: `1px solid ${pinnedToHome ? 'var(--lcars-amber)' : 'rgba(150,170,210,0.3)'}`,
+              background: pinnedToHome ? 'rgba(245,166,35,0.16)' : 'transparent',
+              color: pinnedToHome ? 'var(--lcars-amber)' : 'var(--lcars-text-muted)',
+              fontSize: '1rem',
+              cursor: 'pointer',
+            }}
+          >
+            {pinnedToHome ? '★' : '☆'}
+          </button>
+        )}
         {/* Toggle to this channel's media gallery. */}
         <Link
           href={`/media?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}`}

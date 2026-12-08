@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { listMyPortals, getFavoritePortal, setFavoritePortal, dioceseOf, type MyPortal } from '@/lib/portals'
+import { listPortalChannelsAndDms } from '@/lib/channels'
 import { isAuthed } from '@/lib/auth'
 import { setCurrentEnterprise, getCurrentEnterprise } from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
@@ -13,6 +14,8 @@ export default function PortalsPage() {
   const [portals, setPortals] = useState<MyPortal[] | null>(null)
   const [activeUrl, setActiveUrl] = useState('')
   const [favUrl, setFavUrl] = useState<string>('')
+  const [selectedPortal, setSelectedPortal] = useState<MyPortal | null>(null)
+  const [openingGeneral, setOpeningGeneral] = useState(false)
   const [authed, setAuthed] = useState(true)
 
   useEffect(() => {
@@ -28,6 +31,33 @@ export default function PortalsPage() {
 
   function switchTo(p: MyPortal) {
     setCurrentEnterprise(p)
+    setActiveUrl(p.baseUrl)
+    setSelectedPortal(p)
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  async function enterGeneralChat(p: MyPortal) {
+    setCurrentEnterprise(p)
+    setActiveUrl(p.baseUrl)
+    setOpeningGeneral(true)
+    try {
+      const { channels } = await listPortalChannelsAndDms()
+      const preferred =
+        channels.find((c) => c.slug === 'general' || c.slug === 'welcome') ||
+        channels[0]
+      if (preferred && preferred.spaceId) {
+        router.push(
+          `/chat?space=${encodeURIComponent(String(preferred.spaceId))}&channel=${encodeURIComponent(preferred.slug)}&name=${encodeURIComponent(preferred.name || preferred.slug)}&space_name=${encodeURIComponent(p.name)}`,
+        )
+        return
+      }
+    } catch {
+      // Fall back to /spaces chooser
+    } finally {
+      setOpeningGeneral(false)
+    }
     router.push('/spaces')
   }
 
@@ -156,8 +186,103 @@ export default function PortalsPage() {
           MY PORTALS
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.6rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
-          {portals == null ? 'Loading memberships…' : `${portals.length} portal${portals.length === 1 ? '' : 's'} · ⭐ = home · roam without re-login`}
+          {portals == null ? 'Loading memberships…' : `${portals.length} portal${portals.length === 1 ? '' : 's'} · tap a portal to activate & open its card`}
         </p>
+
+        {/* Active Portal Discovery Card — 1-tap #general entry without Space → Channel friction */}
+        {selectedPortal && (
+          <section
+            style={{
+              marginTop: '0.9rem',
+              borderRadius: 16,
+              border: '1px solid rgba(34,204,136,0.45)',
+              background: 'linear-gradient(135deg, rgba(14,22,38,0.95) 0%, rgba(12,34,42,0.92) 100%)',
+              padding: '1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.56rem', letterSpacing: '0.16em', fontWeight: 700, color: 'var(--lcars-green)', textTransform: 'uppercase' }}>
+                  ● ACTIVE PORTAL
+                </div>
+                <div style={{ marginTop: 2, fontSize: '1.15rem', fontWeight: 700, color: '#f0f4ff' }}>
+                  {selectedPortal.name}
+                </div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--lcars-text-muted)' }}>
+                  {selectedPortal.baseUrl.replace('https://', '')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPortal(null)}
+                aria-label="Close portal card"
+                style={{ background: 'transparent', border: 'none', color: 'var(--lcars-text-muted)', fontSize: '0.9rem', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                disabled={openingGeneral}
+                onClick={() => void enterGeneralChat(selectedPortal)}
+                style={{
+                  gridColumn: '1 / -1',
+                  padding: '0.72rem 0.9rem',
+                  borderRadius: 12,
+                  border: '1px solid var(--lcars-amber)',
+                  background: 'var(--lcars-amber)',
+                  color: '#0a0a14',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.14em',
+                  cursor: openingGeneral ? 'default' : 'pointer',
+                }}
+              >
+                {openingGeneral ? '⟳ OPENING #GENERAL…' : '💬 ENTER #GENERAL CHAT →'}
+              </button>
+              <Link
+                href="/posts"
+                style={{
+                  textAlign: 'center',
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: 10,
+                  border: '1px solid rgba(204,153,204,0.45)',
+                  background: 'rgba(17,17,34,0.75)',
+                  color: 'var(--lcars-lavender)',
+                  fontSize: '0.64rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.12em',
+                  textDecoration: 'none',
+                }}
+              >
+                ▶ POSTS &amp; VIDEOS
+              </Link>
+              <Link
+                href="/spaces"
+                style={{
+                  textAlign: 'center',
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: 10,
+                  border: '1px solid rgba(153,204,255,0.4)',
+                  background: 'rgba(17,17,34,0.75)',
+                  color: 'var(--lcars-blue)',
+                  fontSize: '0.64rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.12em',
+                  textDecoration: 'none',
+                }}
+              >
+                🗂 ALL CHANNELS
+              </Link>
+            </div>
+          </section>
+        )}
         {authed && (
           <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
             {/* Account controls (switch / log out) live on the single account
