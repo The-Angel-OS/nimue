@@ -69,6 +69,18 @@ const CFG_KEY = 'nimue.cameraSync.config'
 const UPLOADED_KEY = 'nimue.cameraSync.uploadedIds'
 const LOG_KEY = 'nimue.cameraSync.log'
 
+// Global in-flight mutex + key lock so concurrent background polling and manual
+// "SYNC FOLDER NOW" taps can NEVER upload the same photo or screenshot twice.
+let syncInFlightPromise: Promise<FolderSyncSummary> | null = null
+const inFlightKeys = new Set<string>()
+
+function dedupeKeysFor(item: { id: string; displayName?: string }): string[] {
+  const keys = [`id:${item.id}`, item.id]
+  const name = (item.displayName || '').trim().toLowerCase()
+  if (name) keys.push(`name:${name}`)
+  return keys
+}
+
 export function getCameraSyncConfig(): CameraSyncConfig {
   const ent = getCurrentEnterprise()
   const defaults: CameraSyncConfig = {
@@ -116,10 +128,10 @@ function getUploadedIds(): Set<string> {
   }
 }
 
-function markUploadedId(id: string): void {
+function markUploadedItem(item: { id: string; displayName?: string }): void {
   const set = getUploadedIds()
-  set.add(id)
-  const arr = Array.from(set).slice(-1000)
+  for (const k of dedupeKeysFor(item)) set.add(k)
+  const arr = Array.from(set).slice(-2000)
   try {
     window.localStorage.setItem(UPLOADED_KEY, JSON.stringify(arr))
   } catch {
@@ -294,8 +306,21 @@ export interface FolderSyncSummary {
   errors: string[]
 }
 
-/** Scan configured device folder (photos only, skips videos) and upload/route new items. */
+/** Scan configured device folders (photos + screenshots, skips videos) and upload/route new items. */
 export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; maxBatch?: number }): Promise<FolderSyncSummary> {
+  // Coalesce concurrent triggers (e.g. background poll + manual tap) so the same
+  // file can never be uploaded twice in parallel.
+  if (syncInFlightPromise) {
+    return syncInFlightPromise
+  }
+  const run = runCameraFolderSyncInternal(opts).finally(() => {
+    syncInFlightPromise = null
+  })
+  syncInFlightPromise = run
+  return run
+}
+
+async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; maxBatch?: number }): Promise<FolderSyncSummary> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Folder sync is available on Android devices.')
   }
@@ -317,8 +342,14 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
     sinceMs: cfg.lastSyncedMs,
     limit: opts?.maxBatch ?? 10,
   })
-  const combined: Array<{ item: (typeof camScan.photos)[number]; isScreenshot: boolean }> =
-    (camScan.photos || []).map((item) => ({ item, isScreenshot: false }))
+  const seenScanIds = new Set<string>()
+  const combined: Array<{ item: (typeof camScan.photos)[number]; isScreenshot: boolean }> = []
+  for (const item of camScan.photos || []) {
+    if (seenScanIds.has(item.id)) continue
+    seenScanIds.add(item.id)
+    const isShotByName = /^screenshot[_-]/i.test(item.displayName || '') || /screenshots/i.test(item.folder || '')
+    combined.push({ item, isScreenshot: isShotByName })
+  }
 
   if (cfg.syncScreenshots) {
     const primaryShotFolder = cfg.screenshotsFolder || 'DCIM/Screenshots'
@@ -335,17 +366,25 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
       }).catch(() => ({ photos: [] }))
     }
     for (const item of shotScan.photos || []) {
+      if (seenScanIds.has(item.id)) continue
+      seenScanIds.add(item.id)
       combined.push({ item, isScreenshot: true })
     }
   }
 
   const uploadedSet = getUploadedIds()
-  const candidates = combined.filter((c) => !uploadedSet.has(c.item.id))
+  const candidates = combined.filter(({ item }) => {
+    const keys = dedupeKeysFor(item)
+    return !keys.some((k) => uploadedSet.has(k) || inFlightKeys.has(k))
+  })
   const records: SyncedPhotoRecord[] = []
   const errors: string[] = []
   let newestMs = cfg.lastSyncedMs
 
   for (const { item, isScreenshot } of candidates) {
+    const keys = dedupeKeysFor(item)
+    if (keys.some((k) => inFlightKeys.has(k) || getUploadedIds().has(k))) continue
+    for (const k of keys) inFlightKeys.add(k)
     try {
       const img = await CameraSyncNative.readPhotoBase64({ id: item.id, maxEdge: 1600, quality: 82 })
       const blob = base64ToBlob(img.base64, img.mimeType || 'image/jpeg')
@@ -357,11 +396,13 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
         cfg,
         isScreenshot,
       )
-      markUploadedId(item.id)
+      markUploadedItem(item)
       records.push(rec)
       if (item.dateAddedMs > newestMs) newestMs = item.dateAddedMs
     } catch (e) {
       errors.push(`${item.displayName}: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      for (const k of keys) inFlightKeys.delete(k)
     }
   }
 
