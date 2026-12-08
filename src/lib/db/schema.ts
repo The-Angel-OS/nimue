@@ -31,3 +31,31 @@ export const messageLog = sqliteTable('message_log', {
 
 export type MessageLogRow = typeof messageLog.$inferSelect
 export type MessageLogInsert = typeof messageLog.$inferInsert
+
+/**
+ * Classic ADHB / Microsoft Access `switchboard_items` table — data-driven menu
+ * definitions shared across Home (`home`) and Settings (`settings`) panes so
+ * every switchboard reuses the exact same `<SwitchboardMenu />` control.
+ */
+export const switchboardItems = sqliteTable('switchboard_items', {
+  id: text('id').primaryKey(),
+  /** Pane identifier: 'home' | 'settings' | 'hidden' */
+  switchboardId: text('switchboard_id').notNull(),
+  /** Sort order within the switchboard pane. */
+  itemNumber: integer('item_number').notNull(),
+  /** Visible button text. */
+  itemText: text('item_text').notNull(),
+  /** 1 = open route, 2 = open switchboard */
+  command: integer('command').notNull().default(1),
+  /** Target route or channel URL, e.g. '/browse', '/settings', '/camera-sync' */
+  argument: text('argument').notNull(),
+  /** LCARS accent color token or CSS color */
+  accent: text('accent').notNull().default('var(--lcars-blue)'),
+  /** 'full' (100% width bar) | 'half' (2-col compact tile) */
+  span: text('span').notNull().default('half'),
+  /** 1 = visible, 0 = hidden */
+  visible: integer('visible').notNull().default(1),
+})
+
+export type SwitchboardItemRow = typeof switchboardItems.$inferSelect
+export type SwitchboardItemInsert = typeof switchboardItems.$inferInsert

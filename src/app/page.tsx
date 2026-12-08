@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { HomeAppletStage } from '@/components/HomeAppletStage'
+import { SwitchboardMenu } from '@/components/SwitchboardMenu'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
@@ -352,247 +353,42 @@ export default function BridgePage() {
       {/* Language chooser — sets the read-aloud voice language (translation later). */}
       <LanguageChooser />
 
-      {/* One column on a phone, two on a tablet. auto-fit + a 300px floor does the
-          switch with no breakpoint: at 88vw on a handset only one track fits, so the
-          phone layout is byte-identical to before. */}
-      <nav
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: 7,
-          width: 'min(92vw, 760px)',
-        }}
-      >
-        {lastChannel && !lastChannel.includes('reserved=1') && (
-          <Link
-            href={lastChannel}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '0.7rem 1.2rem',
-              borderRadius: '0 999px 999px 0',
-              background: 'var(--lcars-peach)',
-              color: '#0a0a14',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              letterSpacing: '0.16em',
-              textDecoration: 'none',
-            }}
-          >
-            <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-            ▸ RESUME {decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' ')) ? `#${decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))}` : 'CHANNEL'}
-          </Link>
-        )}
-        <Link
-          href="/leo"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-amber)',
-            color: '#0a0a14',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          TALK TO LEO
-        </Link>
-        <Link
-          href="/posts"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-lavender)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          POSTS &amp; VIDEOS
-        </Link>
-        <Link
-          href="/portals"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-green)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          MY PORTALS
-        </Link>
-        <Link
-          href="/start"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-blue)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          + CREATE PORTAL
-        </Link>
-        <Link
-          href="/circle"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-green)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          CIRCLE &amp; TEAM
-        </Link>
-        <Link
-          href="/works"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-lavender)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          THE LIBRARY
-        </Link>
-        <Link
-          href="/media"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-peach)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          MEDIA GALLERY
-        </Link>
-        <Link
-          href="/camera-sync"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-amber)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          SNAP &amp; SYNC
-        </Link>
-        <Link
-          href="/activity"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '0.7rem 1.2rem',
-            borderRadius: '0 999px 999px 0',
-            background: 'var(--lcars-blue)',
-            color: '#0a0a14',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textDecoration: 'none',
-          }}
-        >
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0a0a14' }} />
-          ACTIVITY LOG
-        </Link>
-        <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>
-          <Link
-            href="/login"
-            style={{
-              flex: 1,
-              textAlign: 'center',
-              padding: '0.7rem',
-              borderRadius: 999,
-              background: 'transparent',
-              border: '1px solid var(--lcars-blue)',
-              color: 'var(--lcars-blue)',
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              letterSpacing: '0.16em',
-              textDecoration: 'none',
-            }}
-          >
-            {authed ? 'ACCOUNT' : 'SIGN IN'}
-          </Link>
-          <Link
-            href="/browse"
-            style={{
-              flex: 1,
-              textAlign: 'center',
-              padding: '0.7rem',
-              borderRadius: 999,
-              background: 'var(--lcars-amber)',
-              color: '#0a0a14',
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              letterSpacing: '0.16em',
-              textDecoration: 'none',
-            }}
-          >
-            SPACES
-          </Link>
-        </div>
-      </nav>
+      {/* Data-driven ADHB Switchboard Menu backed by local SQLite `switchboard_items`
+          table — reuses the exact same `<SwitchboardMenu />` control as `/settings`. */}
+      <SwitchboardMenu
+        switchboardId="home"
+        topSlot={
+          lastChannel && !lastChannel.includes('reserved=1') ? (
+            <Link
+              href={lastChannel}
+              style={{
+                gridColumn: '1 / -1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '0.72rem 1.2rem',
+                borderRadius: '0 999px 999px 0',
+                background: 'rgba(245,166,35,0.16)',
+                border: '1px solid rgba(245,166,35,0.45)',
+                color: 'var(--lcars-amber)',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                letterSpacing: '0.16em',
+                textDecoration: 'none',
+              }}
+            >
+              <span>
+                ▸ RESUME{' '}
+                {decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))
+                  ? `#${decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))}`
+                  : 'CHANNEL'}
+              </span>
+              <span>▸</span>
+            </Link>
+          ) : null
+        }
+      />
     </main>
   )
 }

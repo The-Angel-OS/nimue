@@ -580,6 +580,44 @@ export default function CameraSyncPage() {
           </div>
         </div>
 
+        {/* Sync Date Cutoff Filter (protects old SD card archives) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label style={lbl}>
+            SYNC FROM DATE CUTOFF (IGNORES OLDER ARCHIVES)
+          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {[
+              { label: 'NEW ONLY (NOW)', ms: () => Date.now() },
+              { label: 'LAST 24H', ms: () => Date.now() - 24 * 60 * 60 * 1000 },
+              { label: '7 DAYS', ms: () => Date.now() - 7 * 24 * 60 * 60 * 1000 },
+              { label: '30 DAYS', ms: () => Date.now() - 30 * 24 * 60 * 60 * 1000 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => updateCfg({ lastSyncedMs: p.ms() })}
+                style={toggleBtn(false)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              value={new Date(cfg.lastSyncedMs || Date.now()).toISOString().slice(0, 10)}
+              onChange={(e) => {
+                const parsed = Date.parse(`${e.target.value}T00:00:00`)
+                if (Number.isFinite(parsed)) updateCfg({ lastSyncedMs: parsed })
+              }}
+              style={{ ...inp, width: 'auto', flex: '0 0 auto' }}
+            />
+            <span style={{ fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>
+              Skipping photos older than {new Date(cfg.lastSyncedMs || Date.now()).toLocaleDateString()}
+            </span>
+          </div>
+        </div>
+
         {/* Sync Actions */}
         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
           <button
