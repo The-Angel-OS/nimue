@@ -55,6 +55,8 @@ export interface SyncedPhotoRecord {
   displayName: string
   kind: string
   channel: string
+  spaceId?: string
+  portalBaseUrl?: string
   title: string
   extracted?: Record<string, string> | null
   syncedAt: string
@@ -248,6 +250,8 @@ async function uploadAndAutoRouteBlob(
     displayName: filename,
     kind: String(routeJson.kind || 'photo'),
     channel: String(routeJson.channel || cfg.mediaChannelSlug),
+    spaceId: routeJson.spaceId != null ? String(routeJson.spaceId) : undefined,
+    portalBaseUrl: base,
     title: String(routeJson.title || filename),
     extracted: routeJson.extracted ?? null,
     syncedAt: new Date().toISOString(),

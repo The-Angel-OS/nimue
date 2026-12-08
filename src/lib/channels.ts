@@ -150,10 +150,10 @@ export async function loadChannelHistory(
       /* non-JSON */
     }
   } else {
-    // Initial page → cache-first: reopening a channel paints the last thread
-    // instantly from cache; the poll loop then folds in anything newer. A fresh
-    // read (post-send echo) goes network-first so the just-sent message is in it.
-    const r = await payloadFetch<any>(q, { cacheMode: fresh ? 'network-first' : 'cache-first' })
+    // Always go network-first when online (falls back to cache if offline) so
+    // newly auto-synced photos and cross-device messages appear immediately
+    // without serving stale cached threads.
+    const r = await payloadFetch<any>(q, { cacheMode: 'network-first' })
     data = r.data ?? {}
   }
   const docs: any[] = data?.docs ?? []

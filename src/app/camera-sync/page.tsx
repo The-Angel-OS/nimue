@@ -1,7 +1,9 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { PortalRibbon } from '@/components/PortalRibbon'
+import { listPortalChannelsAndDms } from '@/lib/channels'
 import {
   isIapSupported,
   loadIapPlanOptions,
@@ -31,6 +33,7 @@ function formatBytesShort(bytes: number): string {
 }
 
 export default function CameraSyncPage() {
+  const router = useRouter()
   const [cfg, setCfg] = useState<CameraSyncConfig | null>(null)
   const [portals, setPortals] = useState<MyPortal[]>([])
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
@@ -94,6 +97,32 @@ export default function CameraSyncPage() {
       setStatusMsg(null)
     } finally {
       setBusy('none')
+    }
+  }
+
+  async function handleOpenSyncedChannel(item: SyncedPhotoRecord) {
+    setErr(null)
+    try {
+      let spaceId = item.spaceId
+      if (!spaceId) {
+        const { channels } = await listPortalChannelsAndDms()
+        const match = channels.find(
+          (c) => c.slug.toLowerCase() === item.channel.toLowerCase(),
+        )
+        spaceId = match?.spaceId
+      }
+      if (!spaceId) {
+        router.push('/spaces')
+        return
+      }
+      const q = new URLSearchParams({
+        space: spaceId,
+        channel: item.channel,
+        name: item.channel,
+      })
+      router.push(`/chat?${q.toString()}`)
+    } catch {
+      router.push('/spaces')
     }
   }
 
@@ -395,9 +424,14 @@ export default function CameraSyncPage() {
       )}
 
       {lastResult && (
-        <div style={{ marginBottom: 14, padding: '0.85rem', borderRadius: 14, border: '1px solid rgba(245,166,35,0.35)', background: 'rgba(17,17,34,0.8)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--lcars-amber)' }}>
-            LAST ROUTED · #{lastResult.channel.toUpperCase()} ({lastResult.kind.toUpperCase()})
+        <button
+          type="button"
+          onClick={() => void handleOpenSyncedChannel(lastResult)}
+          style={{ width: '100%', textAlign: 'left', marginBottom: 14, padding: '0.85rem', borderRadius: 14, border: '1px solid rgba(245,166,35,0.45)', background: 'rgba(17,17,34,0.85)', display: 'flex', flexDirection: 'column', gap: 4, cursor: 'pointer' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--lcars-amber)' }}>
+            <span>LAST ROUTED · #{lastResult.channel.toUpperCase()} ({lastResult.kind.toUpperCase()})</span>
+            <span>OPEN CHANNEL →</span>
           </div>
           <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#eef2ff' }}>{lastResult.title}</div>
           {lastResult.extracted && Object.keys(lastResult.extracted).length > 0 && (
@@ -408,7 +442,7 @@ export default function CameraSyncPage() {
                 .join(' · ')}
             </div>
           )}
-        </div>
+        </button>
       )}
 
       {/* Auto-Sync Settings Card */}
@@ -567,28 +601,33 @@ export default function CameraSyncPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {log.slice(0, 15).map((item, idx) => (
-              <div
+              <button
                 key={`${item.id}-${idx}`}
+                type="button"
+                onClick={() => void handleOpenSyncedChannel(item)}
                 style={{
+                  width: '100%',
+                  textAlign: 'left',
                   padding: '0.7rem 0.85rem',
                   borderRadius: 12,
-                  border: '1px solid rgba(153,204,255,0.16)',
-                  background: 'rgba(17,17,34,0.6)',
+                  border: '1px solid rgba(153,204,255,0.22)',
+                  background: 'rgba(17,17,34,0.68)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 3,
+                  cursor: 'pointer',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#eef2ff' }}>{item.title}</span>
-                  <span style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.1em', color: item.channel === cfg.receiptsChannelSlug ? 'var(--lcars-green)' : 'var(--lcars-blue)' }}>
-                    #{item.channel}
+                  <span style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.1em', color: item.channel === cfg.receiptsChannelSlug ? 'var(--lcars-green)' : 'var(--lcars-blue)', whiteSpace: 'nowrap' }}>
+                    #{item.channel} →
                   </span>
                 </div>
                 <div style={{ fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>
                   {item.kind} · {new Date(item.syncedAt).toLocaleString()}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </section>
