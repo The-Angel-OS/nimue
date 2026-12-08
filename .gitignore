@@ -17,6 +17,9 @@ android/captures/
 android/local.properties
 android/app/release/
 *.keystore
+*.jks
+*.pem
+android/keystore.properties
 !debug.keystore
 
 # env / secrets
