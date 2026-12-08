@@ -460,7 +460,10 @@ export default function CameraSyncPage() {
             {cfg.wifiOnly ? '● WI-FI ONLY' : '○ WI-FI + CELLULAR'}
           </button>
           <button type="button" onClick={() => updateCfg({ smartRouting: !cfg.smartRouting })} style={toggleBtn(cfg.smartRouting)}>
-            {cfg.smartRouting ? '● AI RECEIPT ROUTING' : '○ ALL TO MEDIA'}
+            {cfg.smartRouting ? '● AI RECEIPT ROUTING' : '○ ALL TO PHOTOS'}
+          </button>
+          <button type="button" onClick={() => updateCfg({ syncScreenshots: !cfg.syncScreenshots })} style={toggleBtn(cfg.syncScreenshots)}>
+            {cfg.syncScreenshots ? '● SCREENSHOTS SYNC' : '○ SCREENSHOTS OFF'}
           </button>
         </div>
 
@@ -499,6 +502,32 @@ export default function CameraSyncPage() {
             />
           )}
         </div>
+
+        {/* Screenshots Folder & Channel (AI Bus) */}
+        {cfg.syncScreenshots && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div>
+              <label style={lbl}>SCREENSHOTS FOLDER</label>
+              <input
+                type="text"
+                value={cfg.screenshotsFolder}
+                onChange={(e) => updateCfg({ screenshotsFolder: e.target.value })}
+                placeholder="DCIM/Screenshots"
+                style={inp}
+              />
+            </div>
+            <div>
+              <label style={lbl}>SCREENSHOTS CHANNEL (AI BUS)</label>
+              <input
+                type="text"
+                value={cfg.screenshotsChannelSlug}
+                onChange={(e) => updateCfg({ screenshotsChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+                placeholder="screenshots"
+                style={inp}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Target Portal */}
         {portals.length > 0 && (

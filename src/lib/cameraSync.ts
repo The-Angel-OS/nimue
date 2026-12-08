@@ -41,11 +41,14 @@ export interface CameraSyncConfig {
   enabled: boolean
   wifiOnly: boolean
   folder: string
+  syncScreenshots: boolean
+  screenshotsFolder: string
   targetBaseUrl: string
   targetTenantId?: string | number
   targetPortalName: string
   mediaChannelSlug: string
   receiptsChannelSlug: string
+  screenshotsChannelSlug: string
   smartRouting: boolean
   lastSyncedMs: number
 }
@@ -72,11 +75,14 @@ export function getCameraSyncConfig(): CameraSyncConfig {
     enabled: false,
     wifiOnly: true,
     folder: 'DCIM/Camera',
+    syncScreenshots: true,
+    screenshotsFolder: 'DCIM/Screenshots',
     targetBaseUrl: ent.baseUrl || 'https://www.spacesangels.com',
     targetTenantId: ent.tenantId,
     targetPortalName: ent.name || 'Spaces Angels',
     mediaChannelSlug: 'photos',
     receiptsChannelSlug: 'receipts',
+    screenshotsChannelSlug: 'screenshots',
     smartRouting: true,
     // Default watermark to 24h ago so first sync never uploads years of old photos
     lastSyncedMs: Date.now() - 24 * 60 * 60 * 1000,
@@ -173,6 +179,7 @@ async function uploadAndAutoRouteBlob(
   width: number | undefined,
   height: number | undefined,
   cfg: CameraSyncConfig,
+  isScreenshot = false,
 ): Promise<SyncedPhotoRecord> {
   const token = getAuthToken()
   if (!token) throw new Error('Sign in first to sync photos.')
@@ -234,8 +241,10 @@ async function uploadAndAutoRouteBlob(
     body: JSON.stringify({
       mediaId,
       ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
-      mediaChannelSlug: cfg.mediaChannelSlug || 'media',
+      mediaChannelSlug: cfg.mediaChannelSlug || 'photos',
       receiptsChannelSlug: cfg.receiptsChannelSlug || 'receipts',
+      screenshotsChannelSlug: cfg.screenshotsChannelSlug || 'screenshots',
+      isScreenshot,
       smartRouting: cfg.smartRouting,
       deviceLabel: 'Nimue Android',
     }),
@@ -303,28 +312,50 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
     }
   }
 
-  const scan = await CameraSyncNative.scanNewPhotos({
+  const camScan = await CameraSyncNative.scanNewPhotos({
     folder: cfg.folder || 'DCIM/Camera',
     sinceMs: cfg.lastSyncedMs,
     limit: opts?.maxBatch ?? 10,
   })
+  const combined: Array<{ item: (typeof camScan.photos)[number]; isScreenshot: boolean }> =
+    (camScan.photos || []).map((item) => ({ item, isScreenshot: false }))
+
+  if (cfg.syncScreenshots) {
+    const primaryShotFolder = cfg.screenshotsFolder || 'DCIM/Screenshots'
+    let shotScan = await CameraSyncNative.scanNewPhotos({
+      folder: primaryShotFolder,
+      sinceMs: cfg.lastSyncedMs,
+      limit: opts?.maxBatch ?? 10,
+    }).catch(() => ({ photos: [] }))
+    if ((!shotScan.photos || shotScan.photos.length === 0) && primaryShotFolder === 'DCIM/Screenshots') {
+      shotScan = await CameraSyncNative.scanNewPhotos({
+        folder: 'Pictures/Screenshots',
+        sinceMs: cfg.lastSyncedMs,
+        limit: opts?.maxBatch ?? 10,
+      }).catch(() => ({ photos: [] }))
+    }
+    for (const item of shotScan.photos || []) {
+      combined.push({ item, isScreenshot: true })
+    }
+  }
 
   const uploadedSet = getUploadedIds()
-  const candidates = (scan.photos || []).filter((p) => !uploadedSet.has(p.id))
+  const candidates = combined.filter((c) => !uploadedSet.has(c.item.id))
   const records: SyncedPhotoRecord[] = []
   const errors: string[] = []
   let newestMs = cfg.lastSyncedMs
 
-  for (const item of candidates) {
+  for (const { item, isScreenshot } of candidates) {
     try {
       const img = await CameraSyncNative.readPhotoBase64({ id: item.id, maxEdge: 1600, quality: 82 })
       const blob = base64ToBlob(img.base64, img.mimeType || 'image/jpeg')
       const rec = await uploadAndAutoRouteBlob(
         blob,
-        item.displayName || `camera-${item.id}.jpg`,
+        item.displayName || `${isScreenshot ? 'screenshot' : 'camera'}-${item.id}.jpg`,
         img.width,
         img.height,
         cfg,
+        isScreenshot,
       )
       markUploadedId(item.id)
       records.push(rec)
@@ -339,7 +370,7 @@ export async function syncCameraFolderNow(opts?: { ignoreWifiCheck?: boolean; ma
   }
 
   return {
-    scanned: scan.photos?.length ?? 0,
+    scanned: combined.length,
     uploaded: records.length,
     records,
     errors,
