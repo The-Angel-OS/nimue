@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
-import { CardStage } from '@/components/CardStage'
+import { HomeAppletStage } from '@/components/HomeAppletStage'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
@@ -272,11 +272,9 @@ export default function BridgePage() {
       {/* Safe-area-aware top chrome: LCARS bars below the tray + current-portal readout. */}
       <PortalRibbon />
 
-      {/* The Card Stage — the breathing Delta as a prioritized card surface (the
-          Primer). Idle → the Delta breathes and is your voice line to Nimue; feeds
-          (Daily Bread, Resume, latest image, Leo's spoken replies) materialize as
-          swipeable cards in the same focal slot. */}
-      <CardStage />
+      {/* 5-Tab Home Applet Strip: Nimue (streaming voice/text), 1-Tap Channels,
+          Role-Aware Media, Daily Bread, and Owner-Only Ops (Site Log + Errors). */}
+      <HomeAppletStage isOwner={advanced} />
 
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1
