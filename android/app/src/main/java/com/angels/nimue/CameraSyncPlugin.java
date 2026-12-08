@@ -7,6 +7,8 @@ import android.content.Context;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -263,6 +265,33 @@ public class CameraSyncPlugin extends Plugin {
             if (bmp == null) {
                 call.reject("Could not decode image");
                 return;
+            }
+
+            // Bake EXIF orientation into pixels before downscaling/compressing so
+            // portrait Samsung/Android photos never upload sideways to R2.
+            int exifDeg = 0;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try (InputStream exifIs = resolver.openInputStream(uri)) {
+                    if (exifIs != null) {
+                        ExifInterface exif = new ExifInterface(exifIs);
+                        int orientation = exif.getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        );
+                        if (orientation == ExifInterface.ORIENTATION_ROTATE_90) exifDeg = 90;
+                        else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) exifDeg = 180;
+                        else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) exifDeg = 270;
+                    }
+                } catch (Exception ignored) {
+                    // Best-effort EXIF read; fall back to raw bitmap orientation
+                }
+            }
+            if (exifDeg != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(exifDeg);
+                Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (rotated != bmp) bmp.recycle();
+                bmp = rotated;
             }
 
             // Resize proportionally to <= maxEdge

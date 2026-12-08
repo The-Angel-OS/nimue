@@ -11,7 +11,7 @@
  */
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { listImagesPage, listChannelImages, type MediaImage } from '@/lib/media'
+import { listImagesPage, listChannelImages, rotateMediaImage, type MediaImage } from '@/lib/media'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
 function MediaViewer() {
@@ -29,6 +29,9 @@ function MediaViewer() {
   const [hideYtThumbs, setHideYtThumbs] = useState(false)
   const [mode, setMode] = useState<'grid' | 'zoom'>('grid')
   const [i, setI] = useState(0)
+  const [rotating, setRotating] = useState(false)
+  const [previewDeg, setPreviewDeg] = useState(0)
+  const [rotateMsg, setRotateMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const touchX = useRef<number | null>(null)
 
@@ -81,7 +84,41 @@ function MediaViewer() {
   }
 
   const count = images?.length ?? 0
-  const go = (dir: 1 | -1) => setI((n) => (count ? (n + dir + count) % count : 0))
+  const go = (dir: 1 | -1) => {
+    setPreviewDeg(0)
+    setRotateMsg(null)
+    setI((n) => (count ? (n + dir + count) % count : 0))
+  }
+
+  async function handleRotateCurrent(degrees: 90 | -90) {
+    const target = images?.[i]
+    if (!target || rotating) return
+    setRotating(true)
+    setErr(null)
+    setRotateMsg('Rotating in R2…')
+    setPreviewDeg((d) => d + degrees)
+    try {
+      const updated = await rotateMediaImage(target.id, degrees)
+      setImages((prev) =>
+        prev
+          ? prev.map((img) =>
+              img.id === target.id
+                ? { ...img, url: updated.url, thumbnailURL: updated.url }
+                : img,
+            )
+          : prev,
+      )
+      setPreviewDeg(0)
+      setRotateMsg('Saved upright in R2 ✓')
+      setTimeout(() => setRotateMsg(null), 2000)
+    } catch (e) {
+      setPreviewDeg(0)
+      setRotateMsg(null)
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRotating(false)
+    }
+  }
 
   // Preload neighbours when zoomed so swipes feel instant.
   useEffect(() => {
@@ -309,13 +346,15 @@ function MediaViewer() {
             {cur && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                key={cur.id}
+                key={`${cur.id}-${cur.url}`}
                 src={cur.url}
                 alt={cur.alt || cur.filename || 'image'}
                 style={{
                   maxWidth: '100%',
-                  maxHeight: 'calc(100dvh - 11rem)',
+                  maxHeight: 'calc(100dvh - 13rem)',
                   objectFit: 'contain',
+                  transform: previewDeg ? `rotate(${previewDeg}deg)` : undefined,
+                  transition: 'transform 180ms ease-out',
                   animation: 'lcars-fade-up 220ms ease-out both',
                 }}
               />
@@ -334,12 +373,35 @@ function MediaViewer() {
           </div>
 
           {cur && (
-            <div style={{ padding: '0.5rem 1rem calc(0.8rem + env(safe-area-inset-bottom))', textAlign: 'center' }}>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text, #e8e8f0)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ padding: '0.5rem 1rem calc(0.8rem + env(safe-area-inset-bottom))', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                <button
+                  type="button"
+                  disabled={rotating}
+                  onClick={() => void handleRotateCurrent(-90)}
+                  style={modeBtn(false)}
+                >
+                  ↺ -90°
+                </button>
+                <button
+                  type="button"
+                  disabled={rotating}
+                  onClick={() => void handleRotateCurrent(90)}
+                  style={modeBtn(true)}
+                >
+                  {rotating ? '⟳ SAVING…' : '↻ +90° R2'}
+                </button>
+              </div>
+              {rotateMsg && (
+                <p style={{ fontSize: '0.6rem', letterSpacing: '0.1em', color: 'var(--lcars-green)' }}>
+                  {rotateMsg}
+                </p>
+              )}
+              <p style={{ fontSize: '0.72rem', color: 'var(--lcars-text, #e8e8f0)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '92vw' }}>
                 {cur.alt || cur.filename || 'Untitled'}
               </p>
               {cur.createdAt && (
-                <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)', marginTop: 2 }}>
+                <p style={{ fontSize: '0.56rem', letterSpacing: '0.12em', color: 'var(--lcars-text-muted)', marginTop: 1 }}>
                   {new Date(cur.createdAt).toLocaleDateString()}
                 </p>
               )}

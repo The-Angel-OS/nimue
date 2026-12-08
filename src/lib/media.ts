@@ -81,6 +81,32 @@ export async function listImages(limit = 60): Promise<MediaImage[]> {
 }
 
 /**
+ * Permanently rotate a Media image in Cloudflare R2 (90 / 180 / 270 / -90 deg).
+ * Returns the cache-busted URL + updated dimensions.
+ */
+export async function rotateMediaImage(
+  mediaId: string | number,
+  degrees: 90 | 180 | 270 | -90 = 90,
+): Promise<{ url: string; width?: number; height?: number }> {
+  const res = await apiFetch('/api/media-ops/rotate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mediaId, degrees }),
+  })
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean
+    url?: string
+    width?: number
+    height?: number
+    error?: string
+  }
+  if (!res.ok || !data?.ok || !data.url) {
+    throw new Error(data?.error || `Rotate failed (HTTP ${res.status})`)
+  }
+  return { url: absUrl(data.url), width: data.width, height: data.height }
+}
+
+/**
  * Images posted to a specific CHANNEL — flattened from message attachments in
  * that space+channel, newest first. This is the channel-scoped media view (and
  * what Nimue Wear will cycle through). Deduped by url.
