@@ -8,7 +8,7 @@ import { Lightbox } from '@/components/Lightbox'
 function One({ im }: { im: LeoImage }) {
   const [err, setErr] = useState(false)
   const [open, setOpen] = useState(false)
-  const src = absUrl(im.url)
+  const [src, setSrc] = useState(() => absUrl(im.url))
   if (err) {
     return (
       <div style={{ fontSize: '0.5rem', color: 'var(--lcars-red)', wordBreak: 'break-all', border: '1px solid rgba(204,68,68,0.4)', borderRadius: 8, padding: 6 }}>
@@ -28,7 +28,15 @@ function One({ im }: { im: LeoImage }) {
         onClick={() => setOpen(true)}
         style={{ width: '100%', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', objectFit: 'cover', maxHeight: 260, cursor: 'zoom-in' }}
       />
-      {open && <Lightbox src={src} alt={im.alt || 'image'} onClose={() => setOpen(false)} />}
+      {open && (
+        <Lightbox
+          src={src}
+          alt={im.alt || 'image'}
+          mediaId={im.mediaId}
+          onRotated={(newUrl) => setSrc(newUrl)}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   )
 }

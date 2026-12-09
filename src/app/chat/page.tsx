@@ -87,6 +87,7 @@ function ChatInner() {
   // an image already in the channel (just its media id — no re-upload).
   const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string; video?: boolean }>>([])
   const [picker, setPicker] = useState<boolean>(false)
+  const [pickerSource, setPickerSource] = useState<'channel' | 'photos' | 'receipts' | 'screenshots' | 'library'>('channel')
   const [chanImgs, setChanImgs] = useState<import('@/lib/media').MediaImage[] | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -464,19 +465,39 @@ function ChatInner() {
     }
   }
 
-  // Open the "reuse an image already in this channel" picker. Channel images are
-  // cloud references, so re-attaching is free — we push the media id, no re-upload.
-  async function openChannelPicker() {
-    setPicker(true)
+  // Open the "reuse existing media" picker — supports This Channel, #photos,
+  // #receipts, #screenshots (resolved across portal Spaces), and All Media.
+  async function loadPickerSource(src: 'channel' | 'photos' | 'receipts' | 'screenshots' | 'library') {
+    setPickerSource(src)
     setChanImgs(null)
     try {
-      const { listChannelImages } = await import('@/lib/media')
-      const imgs = await listChannelImages(spaceId, channelSlug, 60)
-      // Only images whose media id is available (not a url fallback) can be reused.
+      const { listChannelImages, listImagesPage } = await import('@/lib/media')
+      if (src === 'library') {
+        const res = await listImagesPage(1, 60, true)
+        setChanImgs(res.docs.filter((i) => !/^https?:/i.test(i.id)))
+        return
+      }
+      let targetSpace = spaceId
+      let targetSlug = channelSlug
+      if (src !== 'channel') {
+        targetSlug = src
+        const { channels } = await listPortalChannelsAndDms()
+        const found = channels.find((c) => c.slug.toLowerCase() === src)
+        if (!found?.spaceId) {
+          setChanImgs([])
+          return
+        }
+        targetSpace = found.spaceId
+      }
+      const imgs = await listChannelImages(targetSpace, targetSlug, 60)
       setChanImgs(imgs.filter((i) => !/^https?:/i.test(i.id)))
     } catch {
       setChanImgs([])
     }
+  }
+  async function openChannelPicker() {
+    setPicker(true)
+    await loadPickerSource('channel')
   }
   function reuseChannelImage(img: import('@/lib/media').MediaImage) {
     setPending((p) => [...p, { preview: img.url, mediaId: img.id }])
@@ -1047,13 +1068,43 @@ function ChatInner() {
               overflowY: 'auto',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: '0.68rem', letterSpacing: '0.14em', fontWeight: 700, color: 'var(--lcars-lavender)' }}>
-                REUSE FROM #{channelName}
+                SELECT EXISTING MEDIA
               </span>
               <button type="button" onClick={() => setPicker(false)} style={{ background: 'transparent', border: 'none', color: 'var(--lcars-text-muted)', fontSize: '0.85rem', cursor: 'pointer' }}>
                 ✕
               </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+              {(
+                [
+                  { id: 'channel', label: `#${channelName || 'this'}` },
+                  { id: 'photos', label: '#photos' },
+                  { id: 'receipts', label: '#receipts' },
+                  { id: 'screenshots', label: '#screenshots' },
+                  { id: 'library', label: 'ALL MEDIA' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => void loadPickerSource(opt.id)}
+                  style={{
+                    padding: '0.3rem 0.65rem',
+                    borderRadius: 999,
+                    border: `1px solid ${pickerSource === opt.id ? 'var(--lcars-amber)' : 'rgba(204,153,204,0.3)'}`,
+                    background: pickerSource === opt.id ? 'var(--lcars-amber)' : 'transparent',
+                    color: pickerSource === opt.id ? '#0a0a14' : 'var(--lcars-lavender)',
+                    fontSize: '0.58rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
             {chanImgs == null ? (
               <p style={{ fontSize: '0.7rem', color: 'var(--lcars-blue)', letterSpacing: '0.1em' }}>⟳ LOADING…</p>
