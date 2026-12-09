@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
 import { askLeoStream, leoNavToRoute, type LeoImage } from '@/lib/leo'
+import { executeClientDirectives } from '@/lib/clientDirectives'
 import { uploadMedia, uploadMediaDirect, pickPhotos, pickVideo, MAX_CLIP_BYTES } from '@/lib/media'
 import { takeRecoveredPhotoBlobs } from '@/lib/cameraRecovery'
 import { dispatch, updateEventStatus, type AppEvent } from '@/lib/events'
@@ -606,6 +607,11 @@ function ChatInner() {
         },
       )
         .then((reply) => {
+          if (reply.clientDirectives && reply.clientDirectives.length > 0) {
+            void executeClientDirectives(reply.clientDirectives, {
+              navigate: (route) => router.push(route),
+            })
+          }
           const localId = streamingIdRef.current
           streamingIdRef.current = null
           if (localId) {

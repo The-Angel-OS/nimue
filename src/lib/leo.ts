@@ -9,6 +9,7 @@
  */
 
 import { apiFetch, getCurrentEnterprise, absUrl } from './payload-client'
+import type { ClientDirective } from './clientDirectives'
 
 /**
  * Translate a LEO nav directive path (Core routes) into a Nimue route. The Bible
@@ -99,6 +100,8 @@ export interface LeoReply {
   /** Navigation directive from the `done` event (e.g. open_passage → the reader).
    *  The chat page routes to `path` when present. */
   navigateTo?: { path: string; label?: string }
+  /** Pattern 1 client-side directives emitted by server-side LEO tools. */
+  clientDirectives?: ClientDirective[]
 }
 
 // Pull markdown / bare image URLs out of LEO's text so they render as image CARDS
@@ -143,6 +146,7 @@ function parseSSE(raw: string): LeoReply {
   let doneText = ''
   let conversationId: string | undefined
   let navigateTo: { path: string; label?: string } | undefined
+  let clientDirectives: ClientDirective[] | undefined
   const images: LeoImage[] = []
   let event = ''
 
@@ -165,6 +169,9 @@ function parseSSE(raw: string): LeoReply {
           if (nav && typeof nav.path === 'string') {
             navigateTo = { path: nav.path, label: typeof nav.label === 'string' ? nav.label : undefined }
           }
+          if (Array.isArray(data.clientDirectives) && data.clientDirectives.length > 0) {
+            clientDirectives = data.clientDirectives as ClientDirective[]
+          }
         }
       } catch {
         /* non-JSON keep-alive or partial line */
@@ -178,6 +185,7 @@ function parseSSE(raw: string): LeoReply {
     images: dedupeImages([...images, ...extractImagesFromText(text)]),
     conversationId,
     navigateTo,
+    clientDirectives,
   }
 }
 
@@ -381,6 +389,7 @@ export async function askLeoStream(
   let messageId: string | number | undefined
   let conversationId: string | undefined
   let navigateTo: { path: string; label?: string } | undefined
+  let clientDirectives: ClientDirective[] | undefined
   const images: LeoImage[] = []
 
   const handleLine = (rawLine: string) => {
@@ -420,6 +429,9 @@ export async function askLeoStream(
         navigateTo = { path: nav.path, label: typeof nav.label === 'string' ? nav.label : undefined }
         onEvent({ type: 'done', navigateTo })
       }
+      if (Array.isArray(data.clientDirectives) && data.clientDirectives.length > 0) {
+        clientDirectives = data.clientDirectives as ClientDirective[]
+      }
     }
   }
 
@@ -446,5 +458,6 @@ export async function askLeoStream(
     conversationId,
     messageId,
     navigateTo,
+    clientDirectives,
   }
 }
