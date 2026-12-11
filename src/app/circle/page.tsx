@@ -8,7 +8,18 @@
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { getCircle, inviteToCircle, removeCircleMember, resendInvite, type CircleInfo } from '@/lib/circle'
+import {
+  addAngelOsMemberToCircle,
+  getCircle,
+  inviteToCircle,
+  removeCircleMember,
+  resendInvite,
+  searchAngelOsDirectory,
+  type CircleInfo,
+  type DirectoryUser,
+} from '@/lib/circle'
+import { listMyPortals, type MyPortal } from '@/lib/portals'
+import { setCurrentEnterprise } from '@/lib/payload-client'
 
 const roleColor: Record<string, string> = {
   space_admin: 'var(--lcars-amber)',
@@ -20,7 +31,12 @@ const roleLabel: Record<string, string> = { space_admin: 'ADMIN', moderator: 'MO
 
 export default function CirclePage() {
   const [info, setInfo] = useState<CircleInfo | null>(null)
+  const [portals, setPortals] = useState<MyPortal[]>([])
   const [loading, setLoading] = useState(true)
+  const [addMode, setAddMode] = useState<'directory' | 'email'>('directory')
+  const [dirQuery, setDirQuery] = useState('')
+  const [dirResults, setDirResults] = useState<DirectoryUser[]>([])
+  const [dirBusy, setDirBusy] = useState(false)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -35,7 +51,41 @@ export default function CirclePage() {
 
   useEffect(() => {
     void load()
+    listMyPortals().then(setPortals).catch(() => {})
   }, [load])
+
+  useEffect(() => {
+    if (addMode !== 'directory') return
+    const q = dirQuery.trim()
+    if (q.length < 2) {
+      setDirResults([])
+      return
+    }
+    const t = setTimeout(() => {
+      setDirBusy(true)
+      searchAngelOsDirectory(q)
+        .then(setDirResults)
+        .finally(() => setDirBusy(false))
+    }, 250)
+    return () => clearTimeout(t)
+  }, [addMode, dirQuery])
+
+  async function onAddExistingUser(u: DirectoryUser) {
+    if (!info) return
+    setBusy(true)
+    setErr(null)
+    setNote(null)
+    const r = await addAngelOsMemberToCircle(info.spaceId, u.id, 'member')
+    setBusy(false)
+    if (r.ok) {
+      setDirQuery('')
+      setDirResults([])
+      setNote(`Added ${u.name} to ${info.spaceName} ✓`)
+      void load()
+    } else {
+      setErr(r.error || 'Could not add member')
+    }
+  }
 
   const label = info?.kind === 'circle' ? 'CIRCLE' : 'ENDEAVOR'
   const accent = info?.kind === 'circle' ? 'var(--lcars-amber)' : 'var(--lcars-green)'
@@ -100,6 +150,36 @@ export default function CirclePage() {
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
       <PortalRibbon backHref="/" />
 
+      {/* Multi-Circle / Portal Switcher Strip (parity with /dashboard/circles) */}
+      {portals.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
+          {portals.map((p) => (
+            <button
+              key={p.baseUrl}
+              type="button"
+              onClick={() => {
+                setCurrentEnterprise({ id: p.id || p.baseUrl, name: p.name, baseUrl: p.baseUrl, tenantId: p.tenantId })
+                void load()
+              }}
+              style={{
+                flexShrink: 0,
+                padding: '0.32rem 0.7rem',
+                borderRadius: 999,
+                border: '1px solid rgba(153,204,255,0.3)',
+                background: 'rgba(17,17,34,0.75)',
+                color: 'var(--lcars-blue)',
+                fontSize: '0.6rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                cursor: 'pointer',
+              }}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <header style={{ marginBottom: '1.1rem' }}>
         <div style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: accent, fontWeight: 700 }}>
           {info?.kind === 'circle' ? '👤 YOUR ' : '🏛 '}
@@ -117,27 +197,99 @@ export default function CirclePage() {
         </p>
       </header>
 
-      {/* Invite — only when you can manage. */}
+      {/* Two-Mode Add Bar: Find Existing Angel OS User OR Invite by Email */}
       {info?.canManage && (
-        <form onSubmit={onInvite} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-          <input
-            type="email"
-            inputMode="email"
-            autoCapitalize="none"
-            autoCorrect="off"
-            placeholder={`Invite someone to ${peopleWord}…`}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={{ flex: 1, minWidth: 0, padding: '0.7rem 0.9rem', borderRadius: 10, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.6)', color: '#e8ecff', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' }}
-          />
-          <button
-            type="submit"
-            disabled={busy || !email.trim()}
-            style={{ padding: '0.7rem 1.1rem', borderRadius: 999, border: 'none', background: busy ? `${accent}66` : accent, color: '#0a0a14', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.12em', cursor: busy || !email.trim() ? 'default' : 'pointer', WebkitTapHighlightColor: 'transparent' }}
-          >
-            {busy ? '…' : '＋ INVITE'}
-          </button>
-        </form>
+        <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => setAddMode('directory')}
+              style={{
+                padding: '0.32rem 0.72rem',
+                borderRadius: 999,
+                border: `1px solid ${addMode === 'directory' ? accent : 'rgba(153,204,255,0.28)'}`,
+                background: addMode === 'directory' ? accent : 'transparent',
+                color: addMode === 'directory' ? '#0a0a14' : 'var(--lcars-blue)',
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                cursor: 'pointer',
+              }}
+            >
+              🔍 ADD ANGEL OS MEMBER
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddMode('email')}
+              style={{
+                padding: '0.32rem 0.72rem',
+                borderRadius: 999,
+                border: `1px solid ${addMode === 'email' ? accent : 'rgba(153,204,255,0.28)'}`,
+                background: addMode === 'email' ? accent : 'transparent',
+                color: addMode === 'email' ? '#0a0a14' : 'var(--lcars-blue)',
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                cursor: 'pointer',
+              }}
+            >
+              ✉ INVITE BY EMAIL
+            </button>
+          </div>
+
+          {addMode === 'directory' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <input
+                type="text"
+                placeholder="Search Angel OS members by name…"
+                value={dirQuery}
+                onChange={(e) => setDirQuery(e.target.value)}
+                style={{ width: '100%', padding: '0.7rem 0.9rem', borderRadius: 10, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.6)', color: '#e8ecff', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' }}
+              />
+              {dirBusy && <div style={{ fontSize: '0.64rem', color: 'var(--lcars-blue)' }}>Searching Angel OS…</div>}
+              {dirResults.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {dirResults.map((u) => (
+                    <div
+                      key={u.id}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.55rem 0.8rem', borderRadius: 10, border: '1px solid rgba(153,204,255,0.2)', background: 'rgba(17,17,34,0.85)' }}
+                    >
+                      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#eef2ff' }}>{u.name}</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onAddExistingUser(u)}
+                        style={{ padding: '0.35rem 0.75rem', borderRadius: 999, border: 'none', background: accent, color: '#0a0a14', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.1em', cursor: 'pointer' }}
+                      >
+                        ＋ ADD
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={onInvite} style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder={`Invite someone to ${peopleWord}…`}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={{ flex: 1, minWidth: 0, padding: '0.7rem 0.9rem', borderRadius: 10, border: '1px solid rgba(153,204,255,0.25)', background: 'rgba(17,17,34,0.6)', color: '#e8ecff', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' }}
+              />
+              <button
+                type="submit"
+                disabled={busy || !email.trim()}
+                style={{ padding: '0.7rem 1.1rem', borderRadius: 999, border: 'none', background: busy ? `${accent}66` : accent, color: '#0a0a14', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.12em', cursor: busy || !email.trim() ? 'default' : 'pointer', WebkitTapHighlightColor: 'transparent' }}
+              >
+                {busy ? '…' : '＋ INVITE'}
+              </button>
+            </form>
+          )}
+        </div>
       )}
 
       {note && <div style={{ marginBottom: 12, fontSize: '0.72rem', color: 'var(--lcars-green)' }}>{note}</div>}

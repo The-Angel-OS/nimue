@@ -14,6 +14,44 @@ import { apiFetch, getCurrentEnterprise } from './payload-client'
 
 export type CircleKind = 'circle' | 'endeavor'
 
+export interface DirectoryUser {
+  id: string
+  name: string
+}
+
+/** Search existing Angel OS members by name (privacy-safe: zero peer email exposure). */
+export async function searchAngelOsDirectory(q: string): Promise<DirectoryUser[]> {
+  const trimmed = q.trim()
+  if (trimmed.length < 2) return []
+  try {
+    const res = await apiFetch(`/api/circle-ops/directory?q=${encodeURIComponent(trimmed)}`)
+    const j = (await res.json().catch(() => ({}))) as { users?: DirectoryUser[] }
+    return Array.isArray(j?.users) ? j.users : []
+  } catch {
+    return []
+  }
+}
+
+/** Add an existing Angel OS user by userId straight into this Circle / Space. */
+export async function addAngelOsMemberToCircle(
+  spaceId: string,
+  userId: string,
+  role: 'member' | 'moderator' | 'space_admin' = 'member',
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch('/api/circle-ops/add-member', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spaceId, userId, role }),
+    })
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+    if (!res.ok || !j?.ok) return { ok: false, error: j?.error || `HTTP ${res.status}` }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Network error' }
+  }
+}
+
 export interface CircleMember {
   membershipId: string
   userId?: string
