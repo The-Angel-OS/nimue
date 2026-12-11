@@ -60,7 +60,7 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
     itemNumber: 3,
     itemText: '📖 BIBLE READER',
     command: 1,
-    argument: '/works/read?soul=kjv',
+    argument: '/works/read?soul=holy-bible',
     accent: 'var(--lcars-amber)',
     span: 'half',
     visible: true,
@@ -121,9 +121,20 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
     visible: true,
   },
   {
-    id: 'home-settings',
+    id: 'home-video-stitch',
     switchboardId: 'home',
     itemNumber: 9,
+    itemText: '🎬 VIDEO STITCH',
+    command: 1,
+    argument: '/video-stitch',
+    accent: 'var(--lcars-lavender)',
+    span: 'full',
+    visible: true,
+  },
+  {
+    id: 'home-settings',
+    switchboardId: 'home',
+    itemNumber: 10,
     itemText: '⚙ SETTINGS',
     command: 2,
     argument: '/settings',
@@ -275,14 +286,20 @@ async function writeAllToFallback(items: SwitchboardItem[]): Promise<void> {
 }
 
 function mergeMissingCoreDefaults(rows: SwitchboardItem[]): SwitchboardItem[] {
-  const existingIds = new Set(rows.map((r) => r.id))
+  // Auto-heal legacy `/works/read?soul=kjv` rows persisted before `holy-bible` canonical ID
+  const healed = rows.map((r) =>
+    r.argument === '/works/read?soul=kjv'
+      ? { ...r, argument: '/works/read?soul=holy-bible' }
+      : r,
+  )
+  const existingIds = new Set(healed.map((r) => r.id))
   const additions: SwitchboardItem[] = []
   for (const def of DEFAULT_SWITCHBOARD_ITEMS) {
     if ((def.id === 'home-bible' || def.id === 'set-home') && !existingIds.has(def.id)) {
       additions.push({ ...def })
     }
   }
-  return additions.length > 0 ? [...additions, ...rows] : rows
+  return additions.length > 0 ? [...additions, ...healed] : healed
 }
 
 export async function listAllSwitchboardItems(): Promise<SwitchboardItem[]> {

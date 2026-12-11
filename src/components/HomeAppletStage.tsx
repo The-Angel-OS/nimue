@@ -622,7 +622,7 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={eyebrowStyle}>✦ DAILY BREAD</span>
-              <Link href="/works" style={{ fontSize: '0.62rem', color: 'var(--lcars-amber)', textDecoration: 'none', fontWeight: 700 }}>
+              <Link href="/works/read?soul=holy-bible" style={{ fontSize: '0.62rem', color: 'var(--lcars-amber)', textDecoration: 'none', fontWeight: 700 }}>
                 BIBLE READER →
               </Link>
             </div>
