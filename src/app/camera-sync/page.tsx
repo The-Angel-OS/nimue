@@ -36,6 +36,8 @@ export default function CameraSyncPage() {
   const router = useRouter()
   const [cfg, setCfg] = useState<CameraSyncConfig | null>(null)
   const [portals, setPortals] = useState<MyPortal[]>([])
+  const [portalsLoaded, setPortalsLoaded] = useState(false)
+  const [portalChannels, setPortalChannels] = useState<Array<{ slug: string; name: string; spaceName?: string }>>([])
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
   const [log, setLog] = useState<SyncedPhotoRecord[]>([])
   const [usage, setUsage] = useState<PortalMediaUsage | null>(null)
@@ -51,11 +53,45 @@ export default function CameraSyncPage() {
   }
 
   useEffect(() => {
-    setCfg(getCameraSyncConfig())
+    const initial = getCameraSyncConfig()
+    setCfg(initial)
     setLog(getSyncLog())
     refreshUsage()
     listMyPortals()
-      .then((list) => setPortals(list))
+      .then((list) => {
+        setPortals(list)
+        setPortalsLoaded(true)
+        const owned = list.filter((p) =>
+          ['owner', 'admin', 'tenant_admin', 'tenant_manager', 'super_admin', 'archangel'].includes(
+            String(p.role || '').toLowerCase(),
+          ),
+        )
+        // Auto-lock onto an owned portal if currently pointing at a non-owned portal
+        if (owned.length > 0 && !owned.some((p) => p.baseUrl === initial.targetBaseUrl)) {
+          const first = owned[0]
+          const next = saveCameraSyncConfig({
+            targetBaseUrl: first.baseUrl,
+            targetTenantId: first.tenantId,
+            targetPortalName: first.name,
+          })
+          setCfg(next)
+          refreshUsage()
+        }
+      })
+      .catch(() => setPortalsLoaded(true))
+    listPortalChannelsAndDms()
+      .then(({ channels }) => {
+        const seen = new Set<string>()
+        const unique = channels
+          .filter((c) => {
+            const k = c.slug.toLowerCase()
+            if (!k || seen.has(k)) return false
+            seen.add(k)
+            return true
+          })
+          .map((c) => ({ slug: c.slug, name: c.name || c.slug }))
+        setPortalChannels(unique)
+      })
       .catch(() => {})
   }, [])
 
@@ -230,6 +266,25 @@ export default function CameraSyncPage() {
 
   if (!cfg) return null
 
+  const ownedPortals = portals.filter((p) =>
+    ['owner', 'admin', 'tenant_admin', 'tenant_manager', 'super_admin', 'archangel'].includes(
+      String(p.role || '').toLowerCase(),
+    ),
+  )
+  const needsOwnPortal = portalsLoaded && ownedPortals.length === 0
+
+  const channelOptions = (fallbackSlug: string) => {
+    const slugs = new Set(portalChannels.map((c) => c.slug.toLowerCase()))
+    const opts = portalChannels.map((c) => ({
+      slug: c.slug,
+      label: `#${c.slug}${c.spaceName ? ` (${c.spaceName})` : ''}`,
+    }))
+    if (!slugs.has(fallbackSlug.toLowerCase())) {
+      opts.unshift({ slug: fallbackSlug, label: `#${fallbackSlug} (AI Bus · auto-create)` })
+    }
+    return opts
+  }
+
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(4.4rem + env(safe-area-inset-top)) 1rem 3rem', maxWidth: 620, margin: '0 auto' }}>
       <PortalRibbon backHref="/" />
@@ -239,9 +294,50 @@ export default function CameraSyncPage() {
           SNAP &amp; CAMERA SYNC
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.72rem', lineHeight: 1.5, color: 'var(--lcars-text-muted)' }}>
-          Snap receipts, fuel pumps, odometers, or travel photos — Gemini automatically routes receipts &amp; logs to <span style={{ color: 'var(--lcars-green)' }}>#{cfg.receiptsChannelSlug}</span> and photos to <span style={{ color: 'var(--lcars-blue)' }}>#{cfg.mediaChannelSlug}</span>.
+          Snap receipts, fuel pumps, odometers, or travel photos — Gemini automatically routes receipts &amp; logs to <span style={{ color: 'var(--lcars-green)' }}>#{cfg.receiptsChannelSlug}</span>, photos to <span style={{ color: 'var(--lcars-blue)' }}>#{cfg.mediaChannelSlug}</span>, and screenshots to <span style={{ color: 'var(--lcars-amber)' }}>#{cfg.screenshotsChannelSlug}</span> in your portal’s AI Bus.
         </p>
       </header>
+
+      {/* Zero-Portal Onboarding Gate */}
+      {needsOwnPortal && (
+        <section
+          style={{
+            marginBottom: 16,
+            padding: '1.1rem',
+            borderRadius: 16,
+            border: '1px solid rgba(245,166,35,0.55)',
+            background: 'rgba(245,166,35,0.09)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: '0.64rem', fontWeight: 800, letterSpacing: '0.16em', color: 'var(--lcars-amber)' }}>
+            ✦ UNLOCK PRIVATE AUTO-SYNC
+          </div>
+          <div style={{ fontSize: '0.82rem', lineHeight: 1.5, color: '#eef2ff' }}>
+            Your photos, receipts, and screenshots sync privately to <strong>your own Guardian Angel portal</strong> (never the shared community). Launch your free portal in 60 seconds to unlock Snap &amp; Auto-Sync.
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push('/start')}
+            style={{
+              width: '100%',
+              padding: '0.85rem 1rem',
+              borderRadius: 999,
+              border: 'none',
+              background: 'var(--lcars-amber)',
+              color: '#0a0a14',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              letterSpacing: '0.14em',
+              cursor: 'pointer',
+            }}
+          >
+            + CREATE MY FREE GUARDIAN ANGEL PORTAL →
+          </button>
+        </section>
+      )}
 
       {/* Store-compliant Plan & Usage Meter */}
       {usage && (
@@ -518,25 +614,29 @@ export default function CameraSyncPage() {
             </div>
             <div>
               <label style={lbl}>SCREENSHOTS CHANNEL (AI BUS)</label>
-              <input
-                type="text"
+              <select
                 value={cfg.screenshotsChannelSlug}
-                onChange={(e) => updateCfg({ screenshotsChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
-                placeholder="screenshots"
+                onChange={(e) => updateCfg({ screenshotsChannelSlug: e.target.value })}
                 style={inp}
-              />
+              >
+                {channelOptions(cfg.screenshotsChannelSlug || 'screenshots').map((opt) => (
+                  <option key={opt.slug} value={opt.slug}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         )}
 
         {/* Target Portal */}
-        {portals.length > 0 && (
+        {ownedPortals.length > 0 && (
           <div>
-            <label style={lbl}>TARGET PORTAL</label>
+            <label style={lbl}>TARGET PORTAL (OWNER)</label>
             <select
               value={cfg.targetBaseUrl}
               onChange={(e) => {
-                const p = portals.find((x) => x.baseUrl === e.target.value)
+                const p = ownedPortals.find((x) => x.baseUrl === e.target.value)
                 if (p) {
                   updateCfg({
                     targetBaseUrl: p.baseUrl,
@@ -547,36 +647,44 @@ export default function CameraSyncPage() {
               }}
               style={inp}
             >
-              {portals.map((p) => (
+              {ownedPortals.map((p) => (
                 <option key={p.baseUrl} value={p.baseUrl}>
-                  {p.name} ({p.role || 'member'})
+                  {p.name} ({p.role || 'owner'})
                 </option>
               ))}
             </select>
           </div>
         )}
 
-        {/* Target Channels */}
+        {/* Target Channels (AI Bus defaults) */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <div>
-            <label style={lbl}>PHOTOS CHANNEL</label>
-            <input
-              type="text"
+            <label style={lbl}>PHOTOS CHANNEL (AI BUS)</label>
+            <select
               value={cfg.mediaChannelSlug}
-              onChange={(e) => updateCfg({ mediaChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
-              placeholder="photos"
+              onChange={(e) => updateCfg({ mediaChannelSlug: e.target.value })}
               style={inp}
-            />
+            >
+              {channelOptions(cfg.mediaChannelSlug || 'photos').map((opt) => (
+                <option key={opt.slug} value={opt.slug}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
-            <label style={lbl}>RECEIPTS / LOGS CHANNEL</label>
-            <input
-              type="text"
+            <label style={lbl}>RECEIPTS / LOGS (AI BUS)</label>
+            <select
               value={cfg.receiptsChannelSlug}
-              onChange={(e) => updateCfg({ receiptsChannelSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
-              placeholder="receipts"
+              onChange={(e) => updateCfg({ receiptsChannelSlug: e.target.value })}
               style={inp}
-            />
+            >
+              {channelOptions(cfg.receiptsChannelSlug || 'receipts').map((opt) => (
+                <option key={opt.slug} value={opt.slug}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

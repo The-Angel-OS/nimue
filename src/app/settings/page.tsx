@@ -21,6 +21,7 @@ import {
   type SwitchboardItem,
   type SwitchboardPane,
 } from '@/lib/switchboard'
+import { isAlertsEnabled, pollOwnerAlerts, sendTestOwnerAlert, setAlertsEnabled } from '@/lib/alerts'
 
 export default function SettingsPage() {
   const [items, setItems] = useState<SwitchboardItem[]>([])
@@ -30,6 +31,36 @@ export default function SettingsPage() {
   const [newRoute, setNewRoute] = useState('/chat?channel=screenshots')
   const [newPane, setNewPane] = useState<'home' | 'settings'>('home')
   const [notice, setNotice] = useState<string | null>(null)
+  const [alertsOn, setAlertsOn] = useState(true)
+  const [testingAlert, setTestingAlert] = useState(false)
+
+  useEffect(() => {
+    setAlertsOn(isAlertsEnabled())
+  }, [])
+
+  function handleToggleAlerts() {
+    const next = !alertsOn
+    setAlertsEnabled(next)
+    setAlertsOn(next)
+    setNotice(next ? 'Instant Owner Alerts enabled ✓' : 'Instant Owner Alerts paused')
+    setTimeout(() => setNotice(null), 2200)
+  }
+
+  async function handleTestAlert() {
+    setTestingAlert(true)
+    try {
+      const res = await sendTestOwnerAlert()
+      if (res.ok) {
+        await pollOwnerAlerts()
+        setNotice('Test alert dispatched to Nimue ✓')
+      } else {
+        setNotice(res.error || 'Could not dispatch test alert (portal owner standing required)')
+      }
+    } finally {
+      setTestingAlert(false)
+      setTimeout(() => setNotice(null), 3000)
+    }
+  }
 
   const load = useCallback(async () => {
     const all = await listAllSwitchboardItems()
@@ -146,6 +177,70 @@ export default function SettingsPage() {
 
       {/* Reusable SwitchboardMenu — exact same control as Home, querying switchboard_id='settings' */}
       <SwitchboardMenu switchboardId="settings" refreshKey={refreshKey} />
+
+      {/* Native Gotify-Free Owner Alerts Card */}
+      <section
+        style={{
+          width: 'min(94vw, 520px)',
+          padding: '0.85rem 0.9rem',
+          borderRadius: 14,
+          border: '1px solid rgba(245,166,35,0.32)',
+          background: 'rgba(14,16,32,0.85)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <div>
+            <div style={{ fontSize: '0.64rem', fontWeight: 700, letterSpacing: '0.16em', color: 'var(--lcars-amber)' }}>
+              🔔 INSTANT OWNER ALERTS (GOTIFY-FREE)
+            </div>
+            <div style={{ fontSize: '0.64rem', color: 'var(--lcars-text-muted)', marginTop: 2 }}>
+              Native phone alerts for LEO visitor handoffs &amp; critical portal errors — zero third parties.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleAlerts}
+            style={{
+              padding: '0.35rem 0.7rem',
+              borderRadius: 999,
+              border: `1px solid ${alertsOn ? 'var(--lcars-green)' : 'rgba(255,255,255,0.22)'}`,
+              background: alertsOn ? 'rgba(34,204,136,0.18)' : 'transparent',
+              color: alertsOn ? 'var(--lcars-green)' : 'var(--lcars-text-muted)',
+              fontSize: '0.58rem',
+              fontWeight: 700,
+              letterSpacing: '0.1em',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            {alertsOn ? '● ON' : '○ OFF'}
+          </button>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            disabled={testingAlert || !alertsOn}
+            onClick={() => void handleTestAlert()}
+            style={{
+              padding: '0.45rem 0.85rem',
+              borderRadius: 999,
+              border: '1px solid rgba(153,204,255,0.35)',
+              background: 'rgba(153,204,255,0.1)',
+              color: 'var(--lcars-blue)',
+              fontSize: '0.6rem',
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              cursor: testingAlert || !alertsOn ? 'not-allowed' : 'pointer',
+              opacity: testingAlert || !alertsOn ? 0.55 : 1,
+            }}
+          >
+            {testingAlert ? 'DISPATCHING…' : 'TEST NATIVE ALERT'}
+          </button>
+        </div>
+      </section>
 
       {/* ADHB Switchboard Manager Drawer */}
       <section

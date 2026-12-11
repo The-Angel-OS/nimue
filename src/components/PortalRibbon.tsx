@@ -48,6 +48,18 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
       } catch {
         /* ignore */
       }
+      // Native Gotify-free Owner Alerts poller (throttled to every 25s)
+      try {
+        const lastAlertTick = Number(window.sessionStorage.getItem('nimue.alerts.lastTick') || 0)
+        if (Date.now() - lastAlertTick > 25_000) {
+          window.sessionStorage.setItem('nimue.alerts.lastTick', String(Date.now()))
+          void import('@/lib/alerts').then(({ pollOwnerAlerts }) => {
+            void pollOwnerAlerts((route) => router.push(route)).catch(() => {})
+          })
+        }
+      } catch {
+        /* ignore */
+      }
     }
     beat()
     const timer = setInterval(beat, 35_000)

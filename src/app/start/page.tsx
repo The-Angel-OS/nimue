@@ -13,6 +13,7 @@ import {
   type SelfProvisionResult,
   type YouTubePreviewResult,
 } from '@/lib/portalStart'
+import { saveCameraSyncConfig } from '@/lib/cameraSync'
 
 const ARCHETYPES = [
   { id: 'creator', label: 'Creator / YouTuber', focus: ['Videos', 'Memberships', 'Spaces', 'Shop'] },
@@ -94,6 +95,14 @@ export default function StartPortalPage() {
         youtubeChannelId: ytPreview?.channelId || undefined,
         focus: selected ? [...selected.focus] : undefined,
       })
+      // Automatically bind Snap & Camera Sync to the user's brand-new Guardian Angel portal
+      if (res?.url) {
+        saveCameraSyncConfig({
+          targetBaseUrl: res.url.replace(/\/+$/, ''),
+          targetTenantId: res.tenantId,
+          targetPortalName: name.trim() || res.slug || clean,
+        })
+      }
       setCreated(res)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -265,7 +274,25 @@ export default function StartPortalPage() {
               cursor: 'pointer',
             }}
           >
-            ENTER MY PORTAL
+            OPEN MY GUARDIAN ANGEL BRIDGE →
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push('/camera-sync')}
+            style={{
+              padding: '0.75rem',
+              borderRadius: 999,
+              border: '1px solid var(--lcars-green)',
+              background: 'rgba(34,204,136,0.12)',
+              color: 'var(--lcars-green)',
+              fontSize: '0.74rem',
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              cursor: 'pointer',
+            }}
+          >
+            📷 SET UP PRIVATE SNAP &amp; AUTO-SYNC
           </button>
 
           <div style={{ display: 'flex', gap: 8 }}>
