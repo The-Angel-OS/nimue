@@ -46,10 +46,13 @@ export function startOAuth(
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let handle: { remove: () => void } | null = null
+    let browserHandle: { remove: () => void } | null = null
 
     const cleanup = () => {
       if (handle) handle.remove()
       handle = null
+      if (browserHandle) browserHandle.remove()
+      browserHandle = null
     }
 
     const onUrl = async (event: URLOpenListenerEvent) => {
@@ -74,6 +77,21 @@ export function startOAuth(
       handle = h
       // If the deep link already fired before the listener attached, this is a no-op.
     })
+
+    // If the user dismisses the Custom Tab manually, don't stay stuck on "Connecting..."
+    Browser.addListener('browserFinished', () => {
+      setTimeout(() => {
+        if (!settled) {
+          settled = true
+          cleanup()
+          reject(new Error('Sign-in was cancelled. Tap again to retry.'))
+        }
+      }, 1500)
+    })
+      .then((h) => {
+        browserHandle = h
+      })
+      .catch(() => {})
 
     // switch=1 forces Google's account chooser so the user can pick a DIFFERENT
     // account (our logout clears only the Payload token, not Google's own session).

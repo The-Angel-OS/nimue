@@ -32,13 +32,21 @@
                 <data android:scheme="nimue" android:host="auth" />
             </intent-filter>
 
-            <!-- Verified Android App Links (backed by /.well-known/assetlinks.json) -->
+            <!-- Verified Android App Links (backed by /.well-known/assetlinks.json).
+                 Explicitly scoped to user-facing paths so /api/auth/*/callback is
+                 NEVER intercepted before Chrome can exchange the Google OAuth code! -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="spacesangels.com" />
-                <data android:scheme="https" android:host="www.spacesangels.com" />
+                <data android:scheme="https" android:host="spacesangels.com" android:pathPrefix="/spaces" />
+                <data android:scheme="https" android:host="spacesangels.com" android:pathPrefix="/posts" />
+                <data android:scheme="https" android:host="spacesangels.com" android:pathPrefix="/works" />
+                <data android:scheme="https" android:host="spacesangels.com" android:pathPrefix="/invite" />
+                <data android:scheme="https" android:host="www.spacesangels.com" android:pathPrefix="/spaces" />
+                <data android:scheme="https" android:host="www.spacesangels.com" android:pathPrefix="/posts" />
+                <data android:scheme="https" android:host="www.spacesangels.com" android:pathPrefix="/works" />
+                <data android:scheme="https" android:host="www.spacesangels.com" android:pathPrefix="/invite" />
             </intent-filter>
 
         </activity>
