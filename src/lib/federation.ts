@@ -43,14 +43,10 @@ function resolveHost(t: any, node: Enterprise): string | null {
   let host = candidates.find((d) => !isUnreachable(d)) ?? null
   if (!host && t?.slug && apex) host = `${t.slug}.${apex}`
   if (!host) return null
-  // The root portal often advertises the apex or a `www.` alias, which can have a
-  // misconfigured auth redirect. Route it through the known entry-node host.
-  if (apex && (host === apex || host === `www.${apex}`)) {
-    try {
-      host = new URL(node.baseUrl).host
-    } catch {
-      /* keep host */
-    }
+  // Normalize bare apex (e.g. spacesangels.com) to www.<apex> so auth cookies/redirects
+  // hit the canonical platform host — never overwrite with a sub-portal's node.baseUrl!
+  if (apex && host === apex) {
+    host = `www.${apex}`
   }
   return host
 }
