@@ -1,40 +1,136 @@
-# Nimue
+<p align="center">
+  <img src="src/app/icon.png" alt="Nimue — The Angel OS Android Companion" width="110" />
+</p>
 
-**The handheld Starfleet client for Angel OS.** Native-first Android app (Capacitor + Next.js
-static export). A thin client to Angel OS enterprise backends — no backend of its own.
+<h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
-- **angel-client** = the thin *web* client (sibling).
-- **Merlin** = the media server (`C:\Dev\mediaserver`).
-- **Nimue** = this — the *Android* client. Also the shared AI personality.
+<p align="center">
+  <strong>Open-source, voice-first Android companion for <a href="https://github.com/The-Angel-OS/angels-os">The Angel OS</a>.</strong><br/>
+  5-tab LCARS Home Bridge · On-device 4K Media3 Video Stitcher · Gemini Snap &amp; Auto-Sync · Gotify-free native alerts · Offline Library &amp; Bible Reader.
+</p>
 
-## Phase 0 — toolchain bring-up (current)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f5a623.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3ddc84.svg" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Next.js%2016%20%2B%20Capacitor%207-0d2434.svg" alt="Next.js + Capacitor" />
+  <img src="https://img.shields.io/badge/Media3-4K%20GPU%20Compositor-9ad0ff.svg" alt="Media3 4K GPU" />
+  <a href="https://play.google.com/apps/testing/com.angels.nimue"><img src="https://img.shields.io/badge/Google%20Play-Closed%20Beta-22cc88.svg" alt="Google Play Closed Beta" /></a>
+</p>
 
-A minimal LCARS boot screen on the device. Tap the delta → haptic pulse (proves the native bridge).
+---
 
+## Screenshots
+
+| Home Bridge & AI Applet Strip | 4K On-Device Video Stitcher | Timed Titles & GPU Export | Snap & Gemini Auto-Sync |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01_home_bridge.png" alt="Home Bridge" width="210" /> | <img src="docs/screenshots/02_video_stitch_clips.png" alt="4K Video Stitcher" width="210" /> | <img src="docs/screenshots/03_video_stitch_export.png" alt="Timed Titles and Audio Mix" width="210" /> | <img src="docs/screenshots/04_snap_camera_sync.png" alt="Snap and Camera Sync" width="210" /> |
+
+| Spaces & Live Channels | Offline Library & Bible Reader | Posts, Videos & Studio | Customizable SQLite Switchboard |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/05_spaces_channels.png" alt="Spaces and Channels" width="210" /> | <img src="docs/screenshots/06_bible_reader.png" alt="Bible Reader" width="210" /> | <img src="docs/screenshots/07_posts_videos.png" alt="Posts and Videos" width="210" /> | <img src="docs/screenshots/08_switchboard_settings.png" alt="SQLite Switchboard Settings" width="210" /> |
+
+---
+
+## Why Nimue?
+
+Nimue is the native Android thin client for **[The Angel OS](https://github.com/The-Angel-OS/angels-os)** — a federated, open-source platform where every individual, creator, ministry, or small business can own their own portal, Spaces community, media vault, and Guardian Angel AI (`LEO` / `Nimue`).
+
+Nimue has **no proprietary backend of its own**: connect it to `spacesangels.com`, your own `*.spacesangels.com` portal, or any self-hosted Angel OS instance.
+
+### Core Features
+
+* **5-Tab Home Applet Strip (`HomeAppletStage`)**
+  * **👼 NIMUE** — Tap the LCARS delta to speak or type; streams live responses and tool calls from your portal's Guardian Angel AI with optional voice read-back.
+  * **💬 CHANNELS** — 1-tap quick-jump into your most active Spaces channels and Direct Messages.
+  * **📷 MEDIA** — Live portal gallery preview with permanent Cloudflare R2 image rotation (`-90°` / `+90°`).
+  * **📖 BREAD** — Daily Bread scripture passage with direct deep-link into the offline Bible Reader.
+  * **📊 OPS** *(Portal Owners)* — 7-day human Site Log traffic spark-bars and live unresolved application error viewer.
+* **4K On-Device Hardware Video Stitcher (`VideoComposerPlugin` + AndroidX Media3)**
+  * Combine mixed portrait and landscape clips directly on-device using Snapdragon/GPU hardware codecs (`1080p H.264` or `4K UHD HEVC`).
+  * **Automatic Portrait Blur (`PortraitBlurEffect` GLSL shader)** — portrait clips automatically get a zoomed, softly blurred 16:9 background with zero cloud upload.
+  * **Timed Title & Per-Clip Caption Overlays** — configurable durations (`3s | 5s | 8s | 12s | FULL`) with smooth `400ms` GPU alpha fade-out.
+  * **Soundtrack & Audio Mix (`VolumeAudioProcessor`)** — mix MP3/M4A/WAV music tracks with independent original clip and soundtrack volume sliders.
+  * Saves straight to `Movies/Nimue/` via Android `MediaStore` using the system Document Picker (zero broad video permissions).
+* **Snap & Gemini AI Auto-Sync (`CameraSyncPlugin`)**
+  * Opt-in background sync for `DCIM/Camera` and `DCIM/Screenshots` with Wi-Fi-only rules, date cutoffs, native EXIF auto-orientation, and mutex-locked deduplication.
+  * Gemini Vision automatically classifies and routes receipts, fuel pumps, and odometers to `#receipts`, photos to `#photos`, and screenshots to `#screenshots` in your portal's **AI Bus**.
+  * One-tap **Draft Today's Photoblog** compiler and multi-channel media picker (`#this`, `#photos`, `#receipts`, `#screenshots`, `ALL MEDIA`).
+* **Native Gotify-Free Owner Alerts (`alerts.ts` + `@capacitor/local-notifications`)**
+  * Receive instant Android notifications when a visitor talks to LEO, LEO requests a human handoff (`notify_owner`), or a critical error hits your portal's logs — zero Gotify server or third-party push SaaS required.
+* **Customizable SQLite Switchboard (`switchboard.ts`)**
+  * Inspired by the classic Microsoft Access ADHB Switchboard Manager: menu panes (`Home`, `Settings`, `Hidden`) are stored in a real local SQLite `switchboard_items` table (`@capacitor-community/sqlite`), letting you reorder, resize (`Full` vs `Half` width), move buttons, or pin custom channel shortcuts.
+* **Multi-Portal Roaming, Circle & Native `/start` Wizard**
+  * Seamlessly switch between portals you belong to or own, manage Circle members with privacy-safe directory search, or launch a brand-new `*.spacesangels.com` portal right from your phone in 60 seconds.
+* **Offline-First Library & Bible Reader**
+  * Cached offline reading for Works and the Holy Bible (World English Bible / KJV), with Daily Bread pacing and native Read-Along TTS narration.
+
+---
+
+## Architecture & Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **UI & Routing** | Next.js 16 (App Router, static export to `./out`), React 19, TypeScript, custom LCARS theme |
+| **Native Shell** | Capacitor 7 (`android/`), `minSdkVersion 24`, `targetSdkVersion 36` |
+| **Custom Native Android Plugins** | `VideoComposerPlugin.java` (Media3 Transformer), `PortraitBlurEffect.java` (GLSL), `VolumeAudioProcessor.java`, `CameraSyncPlugin.java` (MediaStore + EXIF), `AudioModePlugin.java` |
+| **Local Storage & Offline** | `@capacitor-community/sqlite` (Switchboard table), IndexedDB cache + `@capacitor/preferences` (apex-scoped bearer tokens) |
+| **Voice & Media** | `@capacitor-community/speech-recognition`, `@capacitor-community/text-to-speech`, `@capacitor/camera`, `@capacitor/haptics` |
+| **Notifications & Auth** | `@capacitor/local-notifications`, `@capacitor/browser` (Google OAuth Custom Tab + `nimue://auth/callback` + Verified Android App Links) |
+| **Monetization** | `@revenuecat/purchases-capacitor` + Google Play Billing (`com.android.vending.BILLING`) |
+
+---
+
+## Getting Started (Build from Source)
+
+### Prerequisites
+* **Node.js 20+** and **pnpm**
+* **JDK 21** (`JAVA_HOME`)
+* **Android SDK** (`ANDROID_HOME`, Platform 36, Build-Tools, `platform-tools` / `adb`)
+
+### 1. Install & Build Web Assets
 ```bash
-# one-time
-setx ANDROID_HOME "%LOCALAPPDATA%\Android\Sdk"   # + add %ANDROID_HOME%\platform-tools to PATH
-
+git clone https://github.com/The-Angel-OS/nimue.git
+cd nimue
 pnpm install
-pnpm build                 # static export → ./out
-npx cap add android        # first time only — generates ./android
-pnpm cap:run               # build + sync + install on the connected S23 Ultra
-
-# open in Android Studio instead:
-pnpm cap:open
+pnpm run build          # Next.js static export → ./out
+npx cap sync android    # copies ./out + updates Capacitor plugins
 ```
 
-### Live-reload on device (dev loop)
+### 2. Build & Sideload Debug APK (USB or Wireless ADB)
 ```bash
-CAP_SERVER_URL=http://192.168.0.234:3002 pnpm dev   # phone loads from your machine over Wi-Fi
-# (set the same URL when launching the app, or temporarily in capacitor.config.ts)
+cd android
+./gradlew assembleDebug --no-daemon
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Roadmap
-- **Phase 1** — lift the angel-client spine (Dexie/outbox/sync) + LCARS UI; real enterprise data.
-- **Phase 2** — native superpowers: tricorder camera, push, GPS, biometrics, LEO voice.
-- **Phase 3** — signed release, app icon, distribution.
+### 3. Build a Signed Release App Bundle (`.aab`) for Google Play
+Create a gitignored `android/keystore.properties`:
+```properties
+storeFile=nimue-upload.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=nimue-upload
+keyPassword=YOUR_KEY_PASSWORD
+```
+Then build the signed bundle:
+```bash
+cd android
+./gradlew bundleRelease --no-daemon
+# Output: android/app/build/outputs/bundle/release/app-release.aab
+```
 
-Auth on device: **bearer token** (clean on mobile; no third-party cookies).
+### 4. Live-Reload Dev Loop (Optional)
+```bash
+CAP_SERVER_URL=http://<YOUR_LAN_IP>:3002 pnpm dev
+```
 
-See `../angel-client/docs/NIMUE_ANDROID_PLAN.md` for the full plan.
+---
+
+## Ecosystem & Links
+
+* **Angel OS Core (Backend + Web + LEO AI)**: [github.com/The-Angel-OS/angels-os](https://github.com/The-Angel-OS/angels-os)
+* **Live Platform**: [spacesangels.com](https://www.spacesangels.com)
+* **Google Play Closed Beta**: [Join on the Web](https://play.google.com/apps/testing/com.angels.nimue)
+
+## License
+
+Released under the **[MIT License](LICENSE)** — fork it, self-host it, or connect it to your own Angel OS portal.
