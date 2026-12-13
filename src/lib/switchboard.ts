@@ -167,6 +167,17 @@ export const DEFAULT_SWITCHBOARD_ITEMS: SwitchboardItem[] = [
     visible: true,
   },
   {
+    id: 'set-plans',
+    switchboardId: 'settings',
+    itemNumber: 3,
+    itemText: '★ PLANS & UPGRADE',
+    command: 1,
+    argument: '/plans',
+    accent: 'var(--lcars-amber)',
+    span: 'full',
+    visible: true,
+  },
+  {
     id: 'set-create-portal',
     switchboardId: 'settings',
     itemNumber: 3,

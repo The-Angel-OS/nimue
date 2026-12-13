@@ -8,7 +8,7 @@ import { SwitchboardMenu } from '@/components/SwitchboardMenu'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
-import { hasAdvancedPermissions } from '@/lib/portals'
+import { countOwnedPortals, hasAdvancedPermissions } from '@/lib/portals'
 
 function stardate(): string {
   const now = new Date()
@@ -57,6 +57,9 @@ export default function BridgePage() {
   const [showIntro, setShowIntro] = useState(false)
   // "Find an Enterprise" is a power-user affordance — advanced permissions only.
   const [advanced, setAdvanced] = useState(false)
+  // Owned portal count: when === 0, dynamically surface the prominent "+ Create
+  // Your Guardian Angel Portal" CTA on Home; hide once they own 1+ (copy stays in Settings).
+  const [ownedPortals, setOwnedPortals] = useState<number | null>(null)
 
   function closeIntro() {
     try {
@@ -78,9 +81,14 @@ export default function BridgePage() {
     }
   }, [authed])
 
-  // Resolve advanced permissions once (gates the Find-an-Enterprise affordance).
+  // Resolve advanced permissions & owned portal count once signed in.
   useEffect(() => {
     hasAdvancedPermissions().then(setAdvanced).catch(() => setAdvanced(false))
+    if (authed === true) {
+      countOwnedPortals().then(setOwnedPortals).catch(() => setOwnedPortals(null))
+    } else {
+      setOwnedPortals(null)
+    }
   }, [authed])
 
   // Continue with Google — native account chooser flow; lands them at their angel.
@@ -348,6 +356,23 @@ export default function BridgePage() {
         ) : (
           <span>No portal connected</span>
         )}
+        <Link
+          href="/plans"
+          style={{
+            marginLeft: 4,
+            padding: '2px 8px',
+            borderRadius: 999,
+            border: '1px solid rgba(245,166,35,0.4)',
+            background: 'rgba(245,166,35,0.12)',
+            color: 'var(--lcars-amber)',
+            fontSize: '0.52rem',
+            fontWeight: 700,
+            letterSpacing: '0.14em',
+            textDecoration: 'none',
+          }}
+        >
+          ★ PLANS
+        </Link>
       </div>
 
       {/* Language chooser — sets the read-aloud voice language (translation later). */}
@@ -358,35 +383,68 @@ export default function BridgePage() {
       <SwitchboardMenu
         switchboardId="home"
         topSlot={
-          lastChannel && !lastChannel.includes('reserved=1') ? (
-            <Link
-              href={lastChannel}
-              style={{
-                gridColumn: '1 / -1',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                padding: '0.72rem 1.2rem',
-                borderRadius: '0 999px 999px 0',
-                background: 'rgba(245,166,35,0.16)',
-                border: '1px solid rgba(245,166,35,0.45)',
-                color: 'var(--lcars-amber)',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                letterSpacing: '0.16em',
-                textDecoration: 'none',
-              }}
-            >
-              <span>
-                ▸ RESUME{' '}
-                {decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))
-                  ? `#${decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))}`
-                  : 'CHANNEL'}
-              </span>
-              <span>▸</span>
-            </Link>
-          ) : null
+          <>
+            {ownedPortals === 0 && (
+              <Link
+                href="/start"
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  textAlign: 'left',
+                  padding: '0.9rem 1.15rem',
+                  borderRadius: '0 22px 22px 0',
+                  borderLeft: '6px solid var(--lcars-green)',
+                  borderTop: '1px solid rgba(34,204,136,0.55)',
+                  borderRight: '1px solid rgba(34,204,136,0.55)',
+                  borderBottom: '1px solid rgba(34,204,136,0.55)',
+                  background: 'linear-gradient(135deg, rgba(34,204,136,0.2), rgba(14,22,40,0.92))',
+                  boxShadow: '0 8px 24px rgba(34,204,136,0.16)',
+                  textDecoration: 'none',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ color: 'var(--lcars-green)', fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.16em' }}>
+                    + CREATE YOUR GUARDIAN ANGEL PORTAL
+                  </span>
+                  <span style={{ color: 'var(--lcars-green)', fontSize: '0.85rem', fontWeight: 700 }}>→</span>
+                </div>
+                <span style={{ color: '#dbe7ff', fontSize: '0.66rem', lineHeight: 1.45, letterSpacing: '0.02em' }}>
+                  Free forever · Claim your own <code>*.spacesangels.com</code> site, LEO assistant &amp; private AI Bus Snap &amp; Sync in 60s.
+                </span>
+              </Link>
+            )}
+            {lastChannel && !lastChannel.includes('reserved=1') ? (
+              <Link
+                href={lastChannel}
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '0.72rem 1.2rem',
+                  borderRadius: '0 999px 999px 0',
+                  background: 'rgba(245,166,35,0.16)',
+                  border: '1px solid rgba(245,166,35,0.45)',
+                  color: 'var(--lcars-amber)',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.16em',
+                  textDecoration: 'none',
+                }}
+              >
+                <span>
+                  ▸ RESUME{' '}
+                  {decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))
+                    ? `#${decodeURIComponent((lastChannel.match(/[?&]name=([^&]*)/)?.[1] || '').replace(/\+/g, ' '))}`
+                    : 'CHANNEL'}
+                </span>
+                <span>▸</span>
+              </Link>
+            ) : null}
+          </>
         }
       />
     </main>

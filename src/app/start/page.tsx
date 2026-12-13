@@ -158,7 +158,8 @@ export default function StartPortalPage() {
           START YOUR PORTAL
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.74rem', lineHeight: 1.5, color: 'var(--lcars-text-muted)' }}>
-          Launch your own free site, Spaces community, and LEO assistant on <span style={{ color: 'var(--lcars-amber)' }}>*.spacesangels.com</span> in 60 seconds.
+          Launch your own <strong style={{ color: 'var(--lcars-green)' }}>free forever</strong> site, Spaces community, LEO assistant &amp; private AI Bus Snap &amp; Sync on{' '}
+          <span style={{ color: 'var(--lcars-amber)' }}>*.spacesangels.com</span> in 60 seconds — no credit card required.
         </p>
       </header>
 

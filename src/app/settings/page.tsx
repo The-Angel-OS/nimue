@@ -12,6 +12,7 @@
  * 100% Full vs Half width, or pin custom shortcuts.
  */
 import React, { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { SwitchboardMenu } from '@/components/SwitchboardMenu'
 import {
@@ -54,7 +55,12 @@ export default function SettingsPage() {
         await pollOwnerAlerts()
         setNotice('Test alert dispatched to Nimue ✓')
       } else {
-        setNotice(res.error || 'Could not dispatch test alert (portal owner standing required)')
+        const rawErr = res.error || ''
+        setNotice(
+          rawErr.includes('404')
+            ? 'Alerts endpoint awaiting Core deploy (HTTP 404) — will activate automatically once Core updates.'
+            : rawErr || 'Could not dispatch test alert (portal owner standing required)',
+        )
       }
     } finally {
       setTestingAlert(false)
@@ -177,6 +183,46 @@ export default function SettingsPage() {
 
       {/* Reusable SwitchboardMenu — exact same control as Home, querying switchboard_id='settings' */}
       <SwitchboardMenu switchboardId="settings" refreshKey={refreshKey} />
+
+      {/* Plan & Entitlements Card — clear Free Forever vs Creator/Pro/Studio upgrade path */}
+      <section
+        style={{
+          width: 'min(94vw, 520px)',
+          padding: '0.85rem 0.9rem',
+          borderRadius: 14,
+          border: '1px solid rgba(34,204,136,0.34)',
+          background: 'rgba(14,22,30,0.85)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '0.64rem', fontWeight: 700, letterSpacing: '0.16em', color: 'var(--lcars-green)' }}>
+            ★ PLANS &amp; ENTITLEMENTS
+          </div>
+          <div style={{ fontSize: '0.64rem', color: 'var(--lcars-text-muted)', marginTop: 2 }}>
+            Free Forever core tools · Creator ($10), Pro ($29) &amp; Studio ($79) upgrades.
+          </div>
+        </div>
+        <Link
+          href="/plans"
+          style={{
+            padding: '0.42rem 0.8rem',
+            borderRadius: 999,
+            background: 'var(--lcars-amber)',
+            color: '#0a0a14',
+            fontSize: '0.6rem',
+            fontWeight: 800,
+            letterSpacing: '0.12em',
+            textDecoration: 'none',
+            flexShrink: 0,
+          }}
+        >
+          VIEW PLANS →
+        </Link>
+      </section>
 
       {/* Native Gotify-Free Owner Alerts Card */}
       <section

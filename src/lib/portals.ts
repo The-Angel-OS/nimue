@@ -77,6 +77,34 @@ export async function hasAdvancedPermissions(): Promise<boolean> {
  * identity-refresh bug. These are tiny queries; network-first still falls back
  * to the cache when offline, so nothing is lost but the staleness.
  */
+const OWNER_ROLES = new Set([
+  'super_admin',
+  'admin',
+  'archangel',
+  'tenant_admin',
+  'tenant_manager',
+  'owner',
+])
+
+/**
+ * Count how many portals the signed-in user OWNS or manages (including their
+ * personal Guardian Angel portal). Used by Home to dynamically show the
+ * prominent "+ Create Your Guardian Angel Portal" CTA ONLY when count === 0.
+ * Returns null if the check fails (offline/unauthed) so Home never flashes a false CTA.
+ */
+export async function countOwnedPortals(): Promise<number | null> {
+  try {
+    const portals = await listMyPortals()
+    return portals.filter(
+      (p) =>
+        Boolean(p.isGuardianAngel) ||
+        (typeof p.role === 'string' && OWNER_ROLES.has(p.role.toLowerCase())),
+    ).length
+  } catch {
+    return null
+  }
+}
+
 export async function listMyPortals(): Promise<MyPortal[]> {
   const me = await getMe()
   if (!me) return []

@@ -163,7 +163,10 @@ export default function CameraSyncPage() {
   }
 
   async function handleOpenUpgrade() {
-    if (!isIapSupported()) return
+    if (!isIapSupported()) {
+      router.push('/plans')
+      return
+    }
     setBusy('iap')
     setErr(null)
     try {
@@ -171,13 +174,14 @@ export default function CameraSyncPage() {
         tenantId: cfg?.targetTenantId,
         portalSlug: cfg?.targetPortalName,
       })
+      if (opts.length === 0) {
+        router.push('/plans')
+        return
+      }
       setIapOptions(opts)
       setIapOpen(true)
-      if (opts.length === 0) {
-        setStatusMsg('Store subscriptions are activating — please check back shortly.')
-      }
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
+    } catch {
+      router.push('/plans')
     } finally {
       setBusy('none')
     }
