@@ -4,6 +4,10 @@
 
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
+## Guardian Phase Ten · Alpha 208
+
+With owner alerts enabled, keep Nimue active for the initial poll and the next update. Participating portals can announce new field notes. Flagship administrators receive a generic alert for their own new research leads. Tap to open Home and use the private briefing to inspect a lead. Background push is unavailable for these alerts. [Operator guide](https://www.spacesangels.com/learn)
+
 ### Build 208 · 1.3.8 · Available to selected Alpha testers
 
 Home shows the selected portal, recent publication and available field note. Check the saved-copy label while offline, then reconnect to refresh. Open Guardian quests from Home or Circle and confirm the sponsoring portal before joining. A shared investigation counts reports while each member submits separately. New escrow-enabled crews hold AT on enrollment. Other board reservations remain subject to sponsor funds. All reports need independent review. See the [operator guide](https://www.spacesangels.com/learn).
