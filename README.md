@@ -4,6 +4,18 @@
 
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
+## Guardian Phase Twelve · 209 candidate
+
+Expand UAP research on Home in the flagship or UAP portal. Open a timestamped clip to check a lead. On the flagship, signed-in platform administrators also see their latest patch decisions and prioritized issue numbers. The app clears the private view when hidden and opens the browser for decisions. Browser sign-in may be required.
+
+## Guardian Phase Ten · Alpha 208
+
+With owner alerts enabled, keep Nimue active for the initial poll and the next update. Participating portals can announce new field notes. Flagship administrators receive a generic alert for their own new research leads. Tap to open Home and use the private briefing to inspect a lead. Background push is unavailable for these alerts. [Operator guide](https://www.spacesangels.com/learn)
+
+### Build 208 · 1.3.8 · Available to selected Alpha testers
+
+Home shows the selected portal, recent publication and available field note. Check the saved-copy label while offline, then reconnect to refresh. Open Guardian quests from Home or Circle and confirm the sponsoring portal before joining. A shared investigation counts reports while each member submits separately. New escrow-enabled crews hold AT on enrollment. Other board reservations remain subject to sponsor funds. All reports need independent review. See the [operator guide](https://www.spacesangels.com/learn).
+
 <p align="center">
   <strong>Open-source, voice-first Android companion for <a href="https://github.com/The-Angel-OS/angels-os">The Angel OS</a>.</strong><br/>
   5-tab LCARS Home Bridge · On-device 4K Media3 Video Stitcher · Gemini Snap &amp; Auto-Sync · Gotify-free native alerts · Offline Library &amp; Bible Reader.

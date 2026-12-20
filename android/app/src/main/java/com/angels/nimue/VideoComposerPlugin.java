@@ -547,6 +547,111 @@ public class VideoComposerPlugin extends Plugin {
         }
     }
 
+
+    private androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> trashLauncher;
+    private PluginCall trashCall;
+
+    @Override
+    public void load() {
+        super.load();
+        trashLauncher = getBridge().registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+            result -> {
+                PluginCall pending = trashCall;
+                trashCall = null;
+                if (pending == null) return;
+                JSObject response = new JSObject();
+                response.put("confirmed", result.getResultCode() == Activity.RESULT_OK);
+                pending.resolve(response);
+            });
+    }
+
+    // Only Android's local Media Documents provider can identify a trashable video.
+    // Never infer a deletion target by searching for a matching display name.
+    private Uri localVideo(Uri input) {
+        if (Build.VERSION.SDK_INT < 30 || !"content".equals(input.getScheme()) ||
+            !"com.android.providers.media.documents".equals(input.getAuthority())) throw new IllegalArgumentException();
+        String doc = android.provider.DocumentsContract.getDocumentId(input);
+        if (!doc.matches("video:[1-9][0-9]*")) throw new IllegalArgumentException();
+        return android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            Long.parseLong(doc.substring(6)));
+    }
+
+    private String localStamp(Uri input) throws Exception {
+        Uri local = localVideo(input);
+        String[] cols = { android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_SIZE, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED };
+        try (Cursor row = getContext().getContentResolver().query(input, cols, null, null, null)) {
+            if (row == null || !row.moveToFirst() || row.isNull(0) || row.getLong(1)<=0 || row.getLong(2)<=0)
+                throw new IllegalStateException();
+            return local + "|" + row.getLong(1) + "|" + row.getLong(2) + "|" + row.getString(0);
+        }
+    }
+
+    @PluginMethod
+    public void checkArchive(PluginCall call) {
+        String id = call.getString("id", "");
+        if (!id.matches("[A-Za-z0-9_-]{11}")) { call.reject("Invalid YouTube ID"); return; }
+        ioExecutor.execute(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                String base = "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D";
+                conn = (java.net.HttpURLConnection)new java.net.URL(base + id).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setUseCaches(false);
+                conn.setInstanceFollowRedirects(false);
+                if (conn.getResponseCode()!=200) throw new java.io.IOException();
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"))) {
+                    StringBuilder text = new StringBuilder();
+                    String line;
+                    while ((line=reader.readLine())!=null && text.length()<64000) text.append(line);
+                    org.json.JSONObject data = new org.json.JSONObject(text.toString());
+                    if (!"video".equals(data.getString("type")) || !"YouTube".equals(data.getString("provider_name")))
+                        throw new java.io.IOException();
+                    JSObject out = new JSObject();
+                    out.put("title",data.getString("title"));
+                    out.put("author",data.getString("author_name"));
+                    call.resolve(out);
+                }
+            } catch (Exception e) { call.reject("YouTube could not confirm this link. Keep the originals and retry after processing."); }
+            finally { if (conn!=null) conn.disconnect(); }
+        });
+    }
+
+    @PluginMethod
+    public void trashSources(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 30) { call.reject("Local trash requires Android 11 or later."); return; }
+        ioExecutor.execute(() -> {
+            try {
+                Uri output = Uri.parse(call.getString("output",""));
+                if (!MediaStore.AUTHORITY.equals(output.getAuthority()) || !"content".equals(output.getScheme()))
+                    throw new IllegalStateException();
+                try (android.os.ParcelFileDescriptor fd = getContext().getContentResolver().openFileDescriptor(output, "r")) {
+                    if (fd==null || fd.getStatSize()<=0) throw new IllegalStateException();
+                }
+                JSArray inputs = call.getArray("clips");
+                if (inputs==null || inputs.length()==0 || inputs.length()>2000) throw new IllegalArgumentException();
+                java.util.LinkedHashSet<Uri> sources = new java.util.LinkedHashSet<>();
+                for (int i=0;i<inputs.length();i++) {
+                    org.json.JSONObject item = inputs.getJSONObject(i);
+                    Uri input = Uri.parse(item.getString("uri"));
+                    Uri local = localVideo(input);
+                    if (local.getLastPathSegment().equals(output.getLastPathSegment()) ||
+                        !localStamp(input).equals(item.getString("localStamp"))) throw new IllegalArgumentException();
+                    sources.add(local);
+                }
+                android.app.PendingIntent request = MediaStore.createTrashRequest(getContext().getContentResolver(),sources,true);
+                mainHandler.post(() -> {
+                    if (trashCall!=null) {call.reject("Another cleanup is pending.");return;}
+                    trashCall=call;
+                    try { trashLauncher.launch(new androidx.activity.result.IntentSenderRequest.Builder(request).build()); }
+                    catch (Exception e) { trashCall=null; call.reject("Could not open Android trash confirmation."); }
+                });
+            } catch(Exception e) {call.reject("The export or an original is missing, changed or unavailable. Cleanup stopped.");}
+        });
+    }
+
     private JSObject inspectVideo(Context ctx, Uri uri) {
         MediaMetadataRetriever mmr = new MediaMetadataRetriever();
         try {
@@ -583,6 +688,8 @@ public class VideoComposerPlugin extends Plugin {
 
             JSObject obj = new JSObject();
             obj.put("uri", uri.toString());
+            try { obj.put("localStamp", localStamp(uri)); }
+            catch (Exception ignored) { /* Remote or unidentified clips stay read-only. */ }
             obj.put("name", queryDisplayName(ctx, uri, "clip.mp4"));
             obj.put("durationMs", durMs);
             obj.put("width", displayW);

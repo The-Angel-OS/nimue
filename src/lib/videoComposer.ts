@@ -10,6 +10,7 @@ export interface PickedVideoClip {
   height: number
   rotation: number
   isPortrait: boolean
+  localStamp?: string
   thumbnailDataUrl?: string
   /** Optional per-clip caption rendered onto this clip */
   caption?: string
@@ -68,6 +69,8 @@ export interface ComposeProgressEvent {
 }
 
 interface VideoComposerPlugin {
+  checkArchive(input:{id:string}):Promise<{title:string;author:string}>
+  trashSources(input:{output:string;clips:Array<{uri:string;localStamp:string}>}):Promise<{confirmed:boolean}>
   pickVideos(): Promise<{ clips: PickedVideoClip[]; cancelled: boolean }>
   pickAudio(): Promise<Partial<PickedAudioTrack> & { cancelled: boolean }>
   compose(options: ComposeOptions): Promise<ComposeResult>
@@ -79,7 +82,7 @@ interface VideoComposerPlugin {
   ): Promise<PluginListenerHandle>
 }
 
-const VideoComposer = registerPlugin<VideoComposerPlugin>('VideoComposer')
+export const VideoComposer = registerPlugin<VideoComposerPlugin>('VideoComposer')
 
 export function isNativeVideoComposerAvailable(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'

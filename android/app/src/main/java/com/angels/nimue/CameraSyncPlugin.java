@@ -160,7 +160,11 @@ public class CameraSyncPlugin extends Plugin {
         if (folder == null) folder = "DCIM/Camera";
         folder = folder.replaceAll("/+$", "");
         long sinceMs = call.getLong("sinceMs", 0L);
-        long sinceSec = sinceMs > 0 ? sinceMs / 1000L : 0L;
+        long sinceSec = sinceMs > 0 ? (sinceMs + 999L) / 1000L : 0L;
+        java.util.Set<String> skipped = new java.util.HashSet<>();
+        JSArray prior = call.getArray("uploadedIds");
+        if (prior != null) for (int i=0; i<prior.length(); i++) skipped.add(prior.optString(i));
+        boolean omitScreenshots = Boolean.TRUE.equals(call.getBoolean("omitScreenshots", false));
         int limit = Math.min(Math.max(call.getInt("limit", 25), 1), 60);
 
         ContentResolver resolver = getContext().getContentResolver();
@@ -168,13 +172,14 @@ public class CameraSyncPlugin extends Plugin {
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.Images.Media.SIZE,
             MediaStore.Images.Media.MIME_TYPE,
             MediaStore.Images.Media.RELATIVE_PATH
         };
 
-        String selection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ? AND " + MediaStore.Images.Media.DATE_ADDED + " >= ?";
-        String[] selectionArgs = new String[] { folder + "%", String.valueOf(sinceSec) };
+        String selection = MediaStore.Images.Media.RELATIVE_PATH + " = ? AND " + MediaStore.Images.Media.DATE_ADDED + " >= ?";
+        String[] selectionArgs = new String[] { folder + "/", String.valueOf(sinceSec) };
 
         JSArray photos = new JSArray();
         try (Cursor c = resolver.query(
@@ -182,11 +187,12 @@ public class CameraSyncPlugin extends Plugin {
             projection,
             selection,
             selectionArgs,
-            MediaStore.Images.Media.DATE_ADDED + " DESC"
+            MediaStore.Images.Media.DATE_ADDED + " ASC, " + MediaStore.Images.Media._ID + " ASC"
         )) {
             if (c != null) {
                 int idCol = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
                 int nameCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
+                int takenCol = c.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN);
                 int dateCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED);
                 int sizeCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE);
                 int mimeCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE);
@@ -196,7 +202,13 @@ public class CameraSyncPlugin extends Plugin {
                 while (c.moveToNext() && count < limit) {
                     String mime = c.getString(mimeCol);
                     if (mime == null || !mime.startsWith("image/")) continue;
+                    if (skipped.contains(String.valueOf(c.getLong(idCol)))) continue;
+                    String file = String.valueOf(c.getString(nameCol));
+                    String dir = relCol >= 0 ? String.valueOf(c.getString(relCol)) : folder;
+                    if (omitScreenshots && (file.matches("(?i)^screenshot[_-].*") ||
+                        dir.toLowerCase(java.util.Locale.ROOT).contains("screenshots"))) continue;
                     JSObject item = new JSObject();
+                    if (takenCol >= 0 && c.getLong(takenCol) > 0) item.put("takenMs", c.getLong(takenCol));
                     item.put("id", String.valueOf(c.getLong(idCol)));
                     item.put("displayName", c.getString(nameCol));
                     item.put("dateAddedMs", c.getLong(dateCol) * 1000L);

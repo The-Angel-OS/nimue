@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PortalRibbon } from '@/components/PortalRibbon'
-import { listPortalChannelsAndDms } from '@/lib/channels'
+import { getAuthToken, setCurrentEnterprise } from '@/lib/payload-client'
 import {
   isIapSupported,
   loadIapPlanOptions,
@@ -11,7 +11,7 @@ import {
   restoreIapPurchases,
   type IapPlanOption,
 } from '@/lib/iap'
-import { listMyPortals, type MyPortal } from '@/lib/portals'
+import { cameraDirectory, type SyncChannel, type MyPortal } from '@/lib/portals'
 import {
   compileTodaysPhotoblog,
   fetchPortalMediaUsage,
@@ -37,7 +37,14 @@ export default function CameraSyncPage() {
   const [cfg, setCfg] = useState<CameraSyncConfig | null>(null)
   const [portals, setPortals] = useState<MyPortal[]>([])
   const [portalsLoaded, setPortalsLoaded] = useState(false)
-  const [portalChannels, setPortalChannels] = useState<Array<{ slug: string; name: string; spaceName?: string }>>([])
+  const [portalChannels, setPortalChannels] = useState<SyncChannel[]>([])
+  const [uid,setUid]=useState(0)
+  const [choice,setChoice]=useState('')
+  const [channelOwner,setChannelOwner]=useState('')
+  const [digest,setDigest]=useState('')
+  const [draft,setDraft]=useState('')
+  const [problem,setProblem]=useState('')
+  const [retry,setRetry]=useState(0)
   const [folders, setFolders] = useState<Array<{ path: string; count: number }>>([])
   const [log, setLog] = useState<SyncedPhotoRecord[]>([])
   const [usage, setUsage] = useState<PortalMediaUsage | null>(null)
@@ -55,45 +62,60 @@ export default function CameraSyncPage() {
   useEffect(() => {
     const initial = getCameraSyncConfig()
     setCfg(initial)
-    setLog(getSyncLog())
-    refreshUsage()
-    listMyPortals()
-      .then((list) => {
-        setPortals(list)
-        setPortalsLoaded(true)
-        const owned = list.filter((p) =>
-          ['owner', 'admin', 'tenant_admin', 'tenant_manager', 'super_admin', 'archangel'].includes(
-            String(p.role || '').toLowerCase(),
-          ),
-        )
-        // Auto-lock onto an owned portal if currently pointing at a non-owned portal
-        if (owned.length > 0 && !owned.some((p) => p.baseUrl === initial.targetBaseUrl)) {
-          const first = owned[0]
-          const next = saveCameraSyncConfig({
-            targetBaseUrl: first.baseUrl,
-            targetTenantId: first.tenantId,
-            targetPortalName: first.name,
-          })
-          setCfg(next)
-          refreshUsage()
-        }
-      })
-      .catch(() => setPortalsLoaded(true))
-    listPortalChannelsAndDms()
-      .then(({ channels }) => {
-        const seen = new Set<string>()
-        const unique = channels
-          .filter((c) => {
-            const k = c.slug.toLowerCase()
-            if (!k || seen.has(k)) return false
-            seen.add(k)
-            return true
-          })
-          .map((c) => ({ slug: c.slug, name: c.name || c.slug }))
-        setPortalChannels(unique)
-      })
-      .catch(() => {})
-  }, [])
+    let live=true
+    setProblem('')
+    setPortalsLoaded(false)
+    cameraDirectory().then(({sites,userId})=>{
+      if (!live) return
+      const owned=sites.filter(s=>s.role==='owner')
+      setUid(userId)
+      setPortals(owned)
+      const saved=owned.find(p=>initial.syncUserId===userId && p.baseUrl===initial.targetBaseUrl && String(p.tenantId)===String(initial.targetTenantId))
+      const created=sessionStorage.getItem('nimue.newPortal')
+      if (saved) {
+        setChoice(saved.baseUrl)
+        setLog(getSyncLog().filter(item=>owned.some(p=>p.baseUrl===item.portalBaseUrl)))
+        refreshUsage()
+      } else setChoice(owned.find(p=>String(p.tenantId)===created)?.baseUrl || '')
+      setPortalsLoaded(true)
+    }).catch(e=>{if(live)setProblem(e.message)})
+    return ()=>{live=false}
+  }, [retry])
+
+  const selected=portals.find(p=>p.baseUrl===choice)
+  useEffect(()=>{
+    let live=true
+    setPortalChannels([])
+    setChannelOwner('')
+    setDigest('')
+    setProblem('')
+    if (!selected?.tenantId) return
+    cameraDirectory(selected.tenantId).then(async ({channels,userId})=>{
+      if (!live) return
+      if (userId!==uid || !channels.length) throw Error('No private AI Bus is available. Try again after setup completes.')
+      setPortalChannels(channels)
+      setChannelOwner(selected.baseUrl)
+      const response=await fetch(selected.baseUrl+'/api/spaces-ops/email-prefs?spaceId='+channels[0].spaceId,
+        {headers:{Authorization:'JWT '+getAuthToken()},cache:'no-store',redirect:'error'}).catch(()=>null)
+      if(response?.ok){
+        const data=await response.json()
+        if(live) setDigest(data.mode)
+      }
+    }).catch(e=>{if(live)setProblem(e.message)})
+    return ()=>{live=false}
+  },[selected,uid])
+
+  async function changeDigest(mode:string) {
+    if(!selected || !portalChannels.length || channelOwner!==choice) return
+    try {
+      const response=await fetch(choice+'/api/spaces-ops/email-prefs',{method:'POST',redirect:'error',
+        headers:{Authorization:'JWT '+getAuthToken(),'Content-Type':'application/json'},
+        body:JSON.stringify({spaceId:portalChannels[0].spaceId,mode})})
+      if(!response.ok) throw Error()
+      setDigest(mode)
+      setStatusMsg('AI Bus email preference saved.')
+    } catch {setErr('Could not save your email preference. Try again.')}
+  }
 
   function updateCfg(patch: Partial<CameraSyncConfig>) {
     const next = saveCameraSyncConfig(patch)
@@ -124,7 +146,7 @@ export default function CameraSyncPage() {
     try {
       const rec = await quickSnapAndRoute()
       setLastResult(rec)
-      setLog(getSyncLog())
+      setLog(getSyncLog().filter(item=>portals.some(p=>p.baseUrl===item.portalBaseUrl)))
       refreshUsage()
       setStatusMsg(`Routed "${rec.title}" → #${rec.channel}`)
     } catch (e) {
@@ -139,18 +161,10 @@ export default function CameraSyncPage() {
   async function handleOpenSyncedChannel(item: SyncedPhotoRecord) {
     setErr(null)
     try {
-      let spaceId = item.spaceId
-      if (!spaceId) {
-        const { channels } = await listPortalChannelsAndDms()
-        const match = channels.find(
-          (c) => c.slug.toLowerCase() === item.channel.toLowerCase(),
-        )
-        spaceId = match?.spaceId
-      }
-      if (!spaceId) {
-        router.push('/spaces')
-        return
-      }
+      const portal=portals.find(p=>p.baseUrl===item.portalBaseUrl)
+      const spaceId=item.spaceId
+      if (!portal || !spaceId) {setErr('This entry has no verified portal or space.');return}
+      setCurrentEnterprise(portal)
       const q = new URLSearchParams({
         space: spaceId,
         channel: item.channel,
@@ -233,6 +247,10 @@ export default function CameraSyncPage() {
     setStatusMsg('Compiling today’s non-receipt photos into a draft post…')
     try {
       const res = await compileTodaysPhotoblog()
+      if (res.editUrl && cfg) {
+        const target=new URL(res.editUrl,cfg.targetBaseUrl)
+        if (target.origin===cfg.targetBaseUrl) setDraft(target.href)
+      }
       setStatusMsg(`Created draft "${res.title}" (${res.photoCount} photos from #${res.channelUsed})!`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -248,7 +266,7 @@ export default function CameraSyncPage() {
     setStatusMsg('Scanning camera folder (photos only)…')
     try {
       const res = await syncCameraFolderNow({ ignoreWifiCheck: ignoreWifi, maxBatch: 10 })
-      setLog(getSyncLog())
+      setLog(getSyncLog().filter(item=>portals.some(p=>p.baseUrl===item.portalBaseUrl)))
       setCfg(getCameraSyncConfig())
       refreshUsage()
       if (res.skippedWifi) {
@@ -270,18 +288,16 @@ export default function CameraSyncPage() {
 
   if (!cfg) return null
 
-  const ownedPortals = portals.filter((p) =>
-    ['owner', 'admin', 'tenant_admin', 'tenant_manager', 'super_admin', 'archangel'].includes(
-      String(p.role || '').toLowerCase(),
-    ),
-  )
-  const needsOwnPortal = portalsLoaded && ownedPortals.length === 0
+  const ownedPortals=portals
+  const needsOwnPortal=portalsLoaded && !ownedPortals.length
+  const ready=!!selected && channelOwner===choice && cfg.targetBaseUrl===choice && cfg.syncUserId===uid &&
+    String(cfg.targetTenantId)===String(selected.tenantId) && cfg.syncSpaceId===portalChannels[0]?.spaceId
 
   const channelOptions = (fallbackSlug: string) => {
     const slugs = new Set(portalChannels.map((c) => c.slug.toLowerCase()))
     const opts = portalChannels.map((c) => ({
       slug: c.slug,
-      label: `#${c.slug}${c.spaceName ? ` (${c.spaceName})` : ''}`,
+      label: `${c.name} · #${c.slug}${c.spaceName ? ` (${c.spaceName})` : ''}`,
     }))
     if (!slugs.has(fallbackSlug.toLowerCase())) {
       opts.unshift({ slug: fallbackSlug, label: `#${fallbackSlug} (AI Bus · auto-create)` })
@@ -298,7 +314,7 @@ export default function CameraSyncPage() {
           SNAP &amp; CAMERA SYNC
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.72rem', lineHeight: 1.5, color: 'var(--lcars-text-muted)' }}>
-          Snap receipts, fuel pumps, odometers, or travel photos — Gemini automatically routes receipts &amp; logs to <span style={{ color: 'var(--lcars-green)' }}>#{cfg.receiptsChannelSlug}</span>, photos to <span style={{ color: 'var(--lcars-blue)' }}>#{cfg.mediaChannelSlug}</span>, and screenshots to <span style={{ color: 'var(--lcars-amber)' }}>#{cfg.screenshotsChannelSlug}</span> in your portal’s AI Bus.
+          Choose where your photos go. Leo can sort receipts, read odometers and prepare a photo post for your review. Switching the portal you browse leaves sync unchanged.
         </p>
       </header>
 
@@ -320,7 +336,7 @@ export default function CameraSyncPage() {
             ✦ UNLOCK PRIVATE AUTO-SYNC
           </div>
           <div style={{ fontSize: '0.82rem', lineHeight: 1.5, color: '#eef2ff' }}>
-            Your photos, receipts, and screenshots sync privately to <strong>your own Guardian Angel portal</strong> (never the shared community). Launch your free portal in 60 seconds to unlock Snap &amp; Auto-Sync.
+            Create <strong>your own Guardian Angel portal</strong> to organize incoming photos and prepare posts. Return here to confirm where they go.
           </div>
           <button
             type="button"
@@ -343,6 +359,55 @@ export default function CameraSyncPage() {
         </section>
       )}
 
+      <section style={{display:'grid',gap:12,padding:16,background:'#101e31',borderRadius:18,marginBottom:16}}>
+        <strong>1 · Choose one photo destination</strong>
+        {problem ? <div role="alert">{problem} <button onClick={()=>setRetry(n=>n+1)}>Retry</button></div> :
+          !portalsLoaded ? <p>Checking your portals…</p> : null}
+        {!!portals.length && <>
+          <select aria-label="Photo destination" disabled={busy!=='none'} value={choice} style={inp}
+            onChange={e=>{setChoice(e.target.value);setDraft('');setStatusMsg(null)}}>
+            <option value="">Choose a portal you own</option>
+            {ownedPortals.map(p=><option key={p.baseUrl} value={p.baseUrl}>{p.name} · {p.baseUrl.split('//')[1]}</option>)}
+          </select>
+          {cfg.syncUserId===uid && <small>Saved destination · {cfg.targetPortalName} · {cfg.enabled?'Auto-sync on':'Auto-sync off'}</small>}
+          {selected && channelOwner===choice && !ready &&
+            <button style={{...inp,cursor:'pointer'}} onClick={()=>{
+              sessionStorage.removeItem('nimue.newPortal')
+              updateCfg({targetBaseUrl:choice,targetTenantId:selected.tenantId,targetPortalName:selected.name,
+                syncUserId:uid,syncSpaceId:portalChannels[0].spaceId,enabled:false,wifiOnly:true,syncScreenshots:false,
+                mediaChannelSlug:'photos',receiptsChannelSlug:'receipts',screenshotsChannelSlug:'screenshots',
+                lastSyncedMs:Date.now()})
+              setLastResult(null)
+              setStatusMsg('Destination saved. Review channels before turning on sync.')
+            }}>Use {selected.name} · start with new photos only</button>}
+          {!ready && <small>Saving a destination pauses automatic sync. Your previous uploads stay where they are.</small>}
+        </>}
+        {ready && selected && <>
+          <strong>2 · Private AI Bus channels</strong>
+          {([['Photos','mediaChannelSlug'],['Receipts','receiptsChannelSlug'],['Screenshots','screenshotsChannelSlug']] as const).map(([title,key])=>
+            <label key={key}>{title}
+              <select disabled={busy!=='none'} style={inp} value={cfg[key]} onChange={e=>updateCfg({[key]:e.target.value})}>
+                {channelOptions(cfg[key] || 'screenshots').map(o=><option value={o.slug} key={o.slug}>{o.label}</option>)}
+              </select>
+              <button style={{color:'#a8ddff',background:'transparent',minHeight:42}} onClick={()=>{
+                setCurrentEnterprise(selected)
+                router.push('/media?space='+cfg.syncSpaceId+'&channel='+encodeURIComponent(cfg[key] || 'screenshots')+'&name='+encodeURIComponent(title))
+              }}>View #{cfg[key]} in Nimue →</button>
+            </label>)}
+          <strong>3 · Review sync and email</strong>
+          <small>New photos go to {selected.name} even while you browse another portal. Private channels can still have other members. Uploaded files may be accessible by direct link.</small>
+          <label>AI Bus email
+            <select value={digest} style={inp} onChange={e=>void changeDigest(e.target.value)}>
+              <option disabled value="">Choose email frequency</option>
+              <option value="digest">Daily digest</option><option value="mentions">Mentions</option>
+              <option value="all">Every message</option><option value="off">Off</option>
+            </select>
+          </label>
+          <button style={toggleBtn(cfg.enabled)} onClick={()=>updateCfg({enabled:!cfg.enabled})}>{cfg.enabled?'Pause auto-sync':'Enable auto-sync'}</button>
+          {draft && <a href={draft} target="_blank" rel="noopener noreferrer">Review draft on {selected.name} →</a>}
+        </>}
+      </section>
+      {ready && <>
       {/* Store-compliant Plan & Usage Meter */}
       {usage && (
         <section
@@ -553,9 +618,6 @@ export default function CameraSyncPage() {
 
         {/* Toggles */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" onClick={() => updateCfg({ enabled: !cfg.enabled })} style={toggleBtn(cfg.enabled)}>
-            {cfg.enabled ? '● AUTO-SYNC: ON' : '○ AUTO-SYNC: OFF'}
-          </button>
           <button type="button" onClick={() => updateCfg({ wifiOnly: !cfg.wifiOnly })} style={toggleBtn(cfg.wifiOnly)}>
             {cfg.wifiOnly ? '● WI-FI ONLY' : '○ WI-FI + CELLULAR'}
           </button>
@@ -616,81 +678,8 @@ export default function CameraSyncPage() {
                 style={inp}
               />
             </div>
-            <div>
-              <label style={lbl}>SCREENSHOTS CHANNEL (AI BUS)</label>
-              <select
-                value={cfg.screenshotsChannelSlug}
-                onChange={(e) => updateCfg({ screenshotsChannelSlug: e.target.value })}
-                style={inp}
-              >
-                {channelOptions(cfg.screenshotsChannelSlug || 'screenshots').map((opt) => (
-                  <option key={opt.slug} value={opt.slug}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         )}
-
-        {/* Target Portal */}
-        {ownedPortals.length > 0 && (
-          <div>
-            <label style={lbl}>TARGET PORTAL (OWNER)</label>
-            <select
-              value={cfg.targetBaseUrl}
-              onChange={(e) => {
-                const p = ownedPortals.find((x) => x.baseUrl === e.target.value)
-                if (p) {
-                  updateCfg({
-                    targetBaseUrl: p.baseUrl,
-                    targetTenantId: p.tenantId,
-                    targetPortalName: p.name,
-                  })
-                }
-              }}
-              style={inp}
-            >
-              {ownedPortals.map((p) => (
-                <option key={p.baseUrl} value={p.baseUrl}>
-                  {p.name} ({p.role || 'owner'})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Target Channels (AI Bus defaults) */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <div>
-            <label style={lbl}>PHOTOS CHANNEL (AI BUS)</label>
-            <select
-              value={cfg.mediaChannelSlug}
-              onChange={(e) => updateCfg({ mediaChannelSlug: e.target.value })}
-              style={inp}
-            >
-              {channelOptions(cfg.mediaChannelSlug || 'photos').map((opt) => (
-                <option key={opt.slug} value={opt.slug}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label style={lbl}>RECEIPTS / LOGS (AI BUS)</label>
-            <select
-              value={cfg.receiptsChannelSlug}
-              onChange={(e) => updateCfg({ receiptsChannelSlug: e.target.value })}
-              style={inp}
-            >
-              {channelOptions(cfg.receiptsChannelSlug || 'receipts').map((opt) => (
-                <option key={opt.slug} value={opt.slug}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
 
         {/* Sync Date Cutoff Filter (protects old SD card archives) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -804,13 +793,14 @@ export default function CameraSyncPage() {
                   </span>
                 </div>
                 <div style={{ fontSize: '0.62rem', color: 'var(--lcars-text-muted)' }}>
-                  {item.kind} · {new Date(item.syncedAt).toLocaleString()}
+                  {item.kind} · {item.sourceClock || "synced"} {new Date(item.sourceTime || item.syncedAt).toLocaleString()}
                 </div>
               </button>
             ))}
           </div>
         </section>
       )}
+      </>}
     </main>
   )
 }

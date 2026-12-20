@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
+  VideoComposer,
   cancelVideoCompose,
   composeVideoSequence,
   formatDuration,
@@ -17,7 +18,18 @@ import {
   type PickedVideoClip,
 } from '@/lib/videoComposer'
 
+import {dailyDraft,localDay,cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
+
 export default function VideoStitchPage() {
+  const [history,setHistory]=useState<Stitch[]>([])
+  useEffect(()=>{try {setHistory(historyRows())}catch{setError('Unable to read stitch history on this device.')}},[])
+  const priorClips = new Map<string, Stitch>()
+  for (const row of history) {
+    for (const clip of row.clips) {
+      const key = clip.localStamp || clip.uri
+      if (!priorClips.has(key)) priorClips.set(key, row)
+    }
+  }
   const [clips, setClips] = useState<PickedVideoClip[]>([])
   const [title, setTitle] = useState('')
   const [subtitle, setSubtitle] = useState('')
@@ -139,6 +151,8 @@ export default function VideoStitchPage() {
         outputName: outputName.trim(),
       })
       setResult(out)
+      try {setHistory(recordStitch(out,clips))}
+      catch {setError('Video saved, but history could not be saved. Keep the originals.')}
       setProgress(100)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -164,6 +178,11 @@ export default function VideoStitchPage() {
       }}
     >
       <PortalRibbon backHref="/" backLabel="HOME" />
+      {!!history.length && <details style={{margin:'0 16px',padding:'12px 14px',background:'#122238',borderRadius:16}}>
+        <summary style={{cursor:'pointer',fontWeight:750}}>Stitch history · {history.length} on this device</summary>
+        <p style={{fontSize:13}}>Sharing opens the upload app. After YouTube finishes processing, paste its link here and check playback before cleaning up.</p>
+        {history.map(row=><StitchReview key={row.output.contentUri} row={row} all={history} update={setHistory} busy={busy}/>)}
+      </details>}
 
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '14px 14px 32px' }}>
         {/* Header banner */}
@@ -324,6 +343,11 @@ export default function VideoStitchPage() {
                       >
                         {idx + 1}. {clip.name}
                       </div>
+                      {priorClips.has(clip.localStamp || clip.uri) && (
+                        <div style={{ color: '#ffce86', fontSize: 12 }}>
+                          Previously used in {priorClips.get(clip.localStamp || clip.uri)?.output.displayName}
+                        </div>
+                      )}
                       <div style={{ fontSize: 11, color: '#9aa4b5', marginTop: 2 }}>
                         {clip.width}×{clip.height} · {formatDuration(clip.durationMs)}
                       </div>
@@ -1011,4 +1035,76 @@ function miniBtnStyle(disabled: boolean): React.CSSProperties {
     fontWeight: 800,
     cursor: disabled ? 'not-allowed' : 'pointer',
   }
+}
+
+
+function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(rows:Stitch[])=>void;busy:boolean}) {
+  const [url,setUrl]=useState('')
+  const [proof,setProof]=useState<{id:string;title:string;author:string}>()
+  const [working,setWorking]=useState(false)
+  const [notice,setNotice]=useState('')
+  const [reviewed,setReviewed]=useState(false)
+  const [day,setDay]=useState(()=>localDay(row.at))
+  const draft=dailyDraft(row,day)
+  const locked=working||busy
+  const sources=cleanupList(row,all)
+  const archive=row.archive||proof
+  async function run(action:()=>Promise<void>){
+    setWorking(true);setNotice('')
+    try{await action()}catch(e){setNotice(e instanceof Error?e.message:'Could not complete this action.')}
+    finally{setWorking(false)}
+  }
+  const actionStyle:React.CSSProperties={background:'#a8d8ff',color:'#0c1321',borderRadius:12,padding:12,minHeight:44,fontWeight:700}
+  return <details style={{padding:'14px 0',borderTop:'1px solid #435670',overflowWrap:'anywhere'}}>
+    <summary>{row.output.displayName} · {row.clips.length} clips · {formatDuration(row.output.durationMs)}
+      <div style={{fontSize:13,color:'#b7dcff'}}>{new Date(row.at).toLocaleString()} · {row.trashedAt?'Android cleanup approved':row.archive?'Playback verified':'Keep originals'}</div>
+    </summary>
+    <div style={{display:'grid',gap:10,marginTop:10}}>
+      <ol style={{paddingLeft:20,fontSize:13}}>{row.clips.map((c,i)=><li key={i}>{c.name} · {formatDuration(c.durationMs)}</li>)}</ol>
+      <button style={actionStyle} disabled={locked} onClick={()=>void run(()=>shareComposedVideo(row.output.contentUri))}>Share combined video</button>
+      {!row.archive && <>
+        <input style={inputStyle} aria-label="YouTube link" placeholder="Paste YouTube link" value={url} disabled={locked}
+          onChange={e=>{setUrl(e.target.value);setProof(undefined);setReviewed(false)}}/>
+        <button style={actionStyle} disabled={locked} onClick={()=>void run(async()=>{
+          const id=youtubeId(url)
+          if(!id)throw Error('Use a YouTube watch or youtu.be link.')
+          setProof({id,...await VideoComposer.checkArchive({id})})
+        })}>Check YouTube link</button>
+      </>}
+      {archive && <a style={{color:'#a8d8ff'}} target="_blank" rel="noopener noreferrer"
+        href={'https://www.youtube.com/watch?v='+archive.id} onClick={()=>setReviewed(true)}>Play {archive.title} · {archive.author} ↗</a>}
+      {proof && !row.archive && <>
+        <small>Check this is your upload. Confirm the full duration and the first and last clips. A link alone cannot prove the videos match.</small>
+        <button style={actionStyle} disabled={locked||!reviewed} onClick={()=>void run(async()=>{
+          update(saveRow({...row,archive:{...proof,verifiedAt:Date.now()}}))
+        })}>I verified the full stitch plays on YouTube</button>
+      </>}
+      {row.archive && <>
+        <label>Photo day on this device
+          <input type="date" style={inputStyle} value={day} onChange={e=>setDay(e.target.value)}/>
+        </label>
+        <small>Starts with the export date. Check the day and active portal. Review the YouTube link in Leo before sending.</small>
+        {draft && <a style={{...actionStyle,textAlign:'center'}} href={'/leo?draft='+encodeURIComponent(draft)}>Draft this day with Leo</a>}
+      </>}
+      {row.archive && !row.trashedAt && <>
+        <button disabled={locked} onClick={()=>{setUrl('');setProof(undefined);setReviewed(false);update(saveRow({...row,archive:undefined}))}}>Unlink if this is the wrong upload</button>
+        {sources.length ? <>
+          <small>Android will ask to move only these local originals to trash. The combined export stays. Muted audio and original quality may be lost. Check backup settings in Google Photos before approving.</small>
+          <button style={{...actionStyle,background:'#ffb979'}} disabled={locked} onClick={()=>void run(async()=>{
+            const saved=row.archive!
+            const current=await VideoComposer.checkArchive({id:saved.id})
+            if(current.title!==saved.title || current.author!==saved.author)throw Error('Upload details changed. Verify again.')
+            const latest=historyRows()
+            const match=latest.find(s=>s.output.contentUri===row.output.contentUri)
+            if(!match || match.archive?.id!==saved.id || JSON.stringify(cleanupList(match,latest))!==JSON.stringify(sources))
+              throw Error('Stitch history changed. Reopen before cleanup.')
+            const result=await VideoComposer.trashSources({output:row.output.contentUri,clips:sources})
+            if(result.confirmed)update(saveRow({...row,trashedAt:Date.now()}))
+            else setNotice('Cleanup canceled.')
+          })}>Review {sources.length} local originals in Android Trash</button>
+        </>:<small>Cleanup unavailable. Some clips cannot be identified as local originals or are needed by another unverified stitch.</small>}
+      </>}
+      {notice && <div role="status">{notice}</div>}
+    </div>
+  </details>
 }

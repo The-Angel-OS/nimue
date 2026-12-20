@@ -33,6 +33,7 @@ export default function PortalsPage() {
     setCurrentEnterprise(p)
     setActiveUrl(p.baseUrl)
     setSelectedPortal(p)
+    if (navigator.vibrate) navigator.vibrate(30)
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
@@ -180,6 +181,10 @@ export default function PortalsPage() {
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
       <PortalRibbon backHref="/" />
+      {selectedPortal && <aside role="status" style={{padding:14,borderLeft:'5px solid var(--lcars-green)',background:'#102836',marginBottom:12}}>
+        <strong>Now browsing {selectedPortal.name}</strong>
+        <div style={{fontSize:13,marginTop:6}}>Photo destination unchanged · <Link href="/camera-sync">Review sync</Link></div>
+      </aside>}
 
       <header style={{ marginBottom: '1rem' }}>
         <h1 style={{ fontSize: '1.55rem', letterSpacing: '0.2em', fontWeight: 700, color: 'var(--lcars-green)', textShadow: '0 0 14px rgba(34,204,136,0.3)' }}>

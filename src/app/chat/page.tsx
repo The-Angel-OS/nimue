@@ -1,6 +1,8 @@
 'use client'
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ArcadeShelf } from '@/components/Interactive/ArcadeShelf'
+import { tenantScopeClause } from '@/lib/payload-client'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { loadChannelHistory, sendChannelMessage, listChannels, listDirectMessages, listPortalChannelsAndDms, type ChannelMsg, type Channel } from '@/lib/channels'
@@ -86,6 +88,11 @@ function ChatInner() {
   // A pending attachment is either a freshly-picked blob (to upload) or a REUSE of
   // an image already in the channel (just its media id — no re-upload).
   const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string; video?: boolean }>>([])
+  const tools = useRef<HTMLDialogElement>(null)
+  const arcade = useRef<HTMLDialogElement>(null)
+  const [showArcade, setShowArcade] = useState(false)
+  const toolStyle: React.CSSProperties = {minHeight:58, display:'grid', placeItems:'center', borderRadius:14, background:'#19263b', color:'var(--lcars-blue)', border:'1px solid #344763', fontSize:15, textDecoration:'none'}
+  const panelStyle: React.CSSProperties = {width:'min(96vw, 42rem)', maxHeight:'85dvh', margin:'auto', background:'#0b1322', color:'#e4ebfa', border:'1px solid #344763', borderRadius:20, padding:14}
   const [picker, setPicker] = useState<boolean>(false)
   const [pickerSource, setPickerSource] = useState<'channel' | 'photos' | 'receipts' | 'screenshots' | 'library'>('channel')
   const [chanImgs, setChanImgs] = useState<import('@/lib/media').MediaImage[] | null>(null)
@@ -737,16 +744,26 @@ function ChatInner() {
             {pinnedToHome ? '★' : '☆'}
           </button>
         )}
-        {/* Toggle to this channel's media gallery. */}
-        <Link
-          href={`/media?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}`}
-          aria-label="Channel media"
-          title="Channel media"
-          style={{ flexShrink: 0, marginTop: 2, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, borderRadius: 9, border: '1px solid rgba(150,170,210,0.3)', color: 'var(--lcars-amber)', textDecoration: 'none' }}
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
-        </Link>
+        <button type="button" aria-haspopup="dialog" style={{...toolStyle, minHeight:44, padding:'0 14px', flexShrink:0}} onClick={() => tools.current?.showModal()}>Tools</button>
       </header>
+      <dialog ref={tools} aria-label="Channel tools" style={panelStyle}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
+          <strong>Channel tools</strong>
+          <button type="button" style={{...toolStyle,minHeight:44,padding:'0 12px'}} onClick={() => tools.current?.close()}>Close</button>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+          <Link style={toolStyle} href={`/media?space=${encodeURIComponent(spaceId)}&channel=${encodeURIComponent(channelSlug)}&name=${encodeURIComponent(channelName)}`}>Channel media</Link>
+          <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); setShowArcade(true); arcade.current?.showModal() }}>Arcade</button>
+          <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); void openChannelPicker() }}>Attach photo</button>
+          <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); openSwitcher() }}>Switch channel</button>
+          <Link style={toolStyle} href="/posts">Portal posts</Link>
+          <Link style={toolStyle} href="/camera-sync">Camera sync</Link>
+        </div>
+      </dialog>
+      <dialog ref={arcade} aria-label="Arcade" style={panelStyle} onClose={() => setShowArcade(false)}>
+        <button type="button" style={{...toolStyle,minHeight:44,padding:'0 14px'}} onClick={() => arcade.current?.close()}>Back to chat</button>
+        {showArcade && <ArcadeShelf key={tenantScopeClause()} scope={tenantScopeClause()} />}
+      </dialog>
 
       <div ref={scrollRef} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', padding: '0.5rem 1rem 1rem', display: 'flex', flexDirection: 'column', gap: 10, position: 'relative' }}>
         {!loaded && <ChatSkeleton />}

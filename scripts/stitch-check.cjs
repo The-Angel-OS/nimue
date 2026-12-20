@@ -1,0 +1,28 @@
+const ts=require('typescript'),fs=require('node:fs'),assert=require('node:assert/strict')
+const store=new Map()
+const api={}
+const src=fs.readFileSync('src/lib/stitchLedger.ts','utf8')
+new Function('exports','localStorage',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(api,{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)})
+const id='kwcVkwal5Mk'
+for(const s of ['https://youtube.com/watch?v='+id,'https://youtu.be/'+id+'?t=1','https://www.youtube.com/shorts/'+id])assert.equal(api.youtubeId(s),id)
+for(const s of ['http://youtu.be/'+id,'https://youtube.com.evil.example/watch?v='+id,'https://youtu.be/xxx','https://youtube.com/playlist?list='+id])assert.equal(api.youtubeId(s),undefined)
+const clips=Array.from({length:11},(_,i)=>({uri:'video:'+i,name:i+'.mp4',durationMs:5000,localStamp:'content://media/'+i+'|456|789|clip.mp4',thumbnailDataUrl:'do not store'}))
+const [saved]=api.recordStitch({contentUri:'content://media/20'},clips)
+assert(!JSON.stringify(api.historyRows()).includes('do not store'))
+assert.equal(api.cleanupList(saved,[saved]).length,0)
+const row={...saved,archive:{id}}
+api.saveRow(row)
+assert.equal(api.cleanupList(row,api.historyRows()).length,11)
+assert.equal(api.cleanupList({...row,trashedAt:1},[row]).length,0)
+assert.equal(api.cleanupList({...row,clips:[{uri:'cloud'}]},[row]).length,0)
+assert.equal(api.cleanupList(row,[row,{...row,output:{contentUri:'content://media/5'}}]).length,0)
+api.recordStitch({contentUri:'content://media/21'},[clips[3]])
+assert.equal(api.cleanupList(row,api.historyRows()).length,0)
+assert.throws(()=>api.saveRow({...row,output:{contentUri:'content://media/22'}}))
+console.log('PASS 11-clip ledger, proof gate, link validation, overlap, export exclusion, cloud exclusion, repeat cleanup and upload reuse')
+
+assert.equal(api.dailyDraft(saved,'2026-12-19'),'')
+assert.equal(api.dailyDraft(row,'2026-02-30'),'')
+const draft=api.dailyDraft(row,'2026-12-19')
+assert(draft.includes(id) && draft.includes('11-clip') && !draft.includes('content://') && !draft.includes('.mp4'))
+console.log('PASS verified stitch handoff, calendar validation and device privacy')
