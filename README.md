@@ -4,9 +4,9 @@
 
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
-### Build 208 · 1.3.8
+### Build 208 · 1.3.8 · Available to selected Alpha testers
 
-Home shows the selected portal, recent publication and available field note. Check the saved-copy label while offline, then reconnect to refresh. Open Guardian quests from Home or Circle and confirm the sponsoring portal before joining. A shared investigation counts reports while each member submits separately. Board reservations remain subject to sponsor funds and reviewer approval. See the [operator guide](https://www.spacesangels.com/learn).
+Home shows the selected portal, recent publication and available field note. Check the saved-copy label while offline, then reconnect to refresh. Open Guardian quests from Home or Circle and confirm the sponsoring portal before joining. A shared investigation counts reports while each member submits separately. New escrow-enabled crews hold AT on enrollment. Other board reservations remain subject to sponsor funds. All reports need independent review. See the [operator guide](https://www.spacesangels.com/learn).
 
 <p align="center">
   <strong>Open-source, voice-first Android companion for <a href="https://github.com/The-Angel-OS/angels-os">The Angel OS</a>.</strong><br/>
