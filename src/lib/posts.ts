@@ -1,5 +1,6 @@
 'use client'
 
+import { experiences, type Experience } from '@/components/Interactive/experiences'
 import { apiFetch, getCurrentEnterprise, serverUrl } from './payload-client'
 
 export interface TranscriptSegment {
@@ -21,6 +22,7 @@ export interface PostItem {
   access: string
   categories: string[]
   excerpt: string
+  interactive?: Experience[]
   bodyParagraphs: string[]
   transcripts: Array<{ title: string; segments: TranscriptSegment[]; rawText?: string }>
 }
@@ -162,6 +164,7 @@ function mapDoc(doc: any): PostItem {
     access: String(doc?.access ?? 'public'),
     categories,
     excerpt,
+    interactive: experiences(Array.isArray(doc?.layout) ? doc.layout : []),
     bodyParagraphs,
     transcripts,
   }

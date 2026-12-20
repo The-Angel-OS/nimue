@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { Player } from '@/components/Interactive/Player'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
   formatTimestamp,
@@ -291,6 +292,7 @@ function PostDetailInner() {
           </header>
 
           {/* Post body */}
+          {post.interactive?.map(item => <Player key={item.url} item={item} />)}
           {post.bodyParagraphs.length > 0 && (
             <div
               style={{

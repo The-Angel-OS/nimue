@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { ArcadeShelf } from '@/components/Interactive/ArcadeShelf'
+import { tenantScopeClause } from '@/lib/payload-client'
 import Link from 'next/link'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
@@ -14,6 +16,8 @@ import {
 type FeedKind = 'all' | 'videos' | 'posts'
 
 export default function PostsPage() {
+  const [playing, setPlaying] = useState(false)
+  const scope = playing ? tenantScopeClause() : ''
   const [kind, setKind] = useState<FeedKind>('all')
   const [categories, setCategories] = useState<PostCategoryOption[]>([])
   const [categoryId, setCategoryId] = useState<string>('')
@@ -94,13 +98,25 @@ export default function PostsPage() {
             textShadow: '0 0 14px rgba(204,153,204,0.3)',
           }}
         >
-          POSTS &amp; VIDEOS
+          {playing ? 'INTERACTIVE POSTS' : 'POSTS & VIDEOS'}
         </h1>
         <p style={{ marginTop: 4, fontSize: '0.6rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--lcars-text-muted)' }}>
-          {posts == null ? 'Loading portal stream…' : `${total} item${total === 1 ? '' : 's'} in this portal`}
+          {playing ? 'From this portal' : posts == null ? 'Loading portal stream…' : `${total} item${total === 1 ? '' : 's'} in this portal`}
         </p>
       </header>
 
+      <div role="group" aria-label="Browse portal" style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+        {['Read & watch', '▶ Play'].map((label, i) => (
+          <button key={label} type="button" aria-pressed={playing === Boolean(i)}
+            onClick={() => setPlaying(Boolean(i))}
+            style={{ flex: 1, minHeight: 46, borderRadius: 24, fontWeight: 700,
+              border: '1px solid #48556f', background: playing === Boolean(i) ? 'var(--lcars-amber)' : '#111122',
+              color: playing === Boolean(i) ? '#101321' : 'var(--lcars-blue)' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {playing ? <ArcadeShelf key={scope} scope={scope} /> : <>
       {/* Search + Kind filter pills */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: '1rem' }}>
         <input
@@ -409,6 +425,7 @@ export default function PostsPage() {
           )}
         </>
       )}
+      </>}
     </main>
   )
 }
