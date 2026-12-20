@@ -1,5 +1,6 @@
 'use client'
 
+import {GuardianDesks} from './GuardianDesks'
 import {useEffect,useState} from 'react'
 import {getCurrentEnterprise,payloadFetch} from '@/lib/payload-client'
 
@@ -50,5 +51,6 @@ export function GuardianPulse(){
    {data?.latest&&<button style={button} onClick={()=>void open('/posts/'+encodeURIComponent(data.latest!.slug))}>{data.latest.day} · {data.latest.title} ↗</button>}
    {data?.lead&&<button style={{...button,color}} onClick={()=>void open('/api/guardian/field-notes')}>Field notes · {data.lead.motif} · {data.lead.day} ↗</button>}
    <button style={button} onClick={()=>void open('/api/guardian/quests')}>Open Guardian quests ↗</button>
+   <GuardianDesks key={origin} origin={origin}/>
  </section>
 }

@@ -4,6 +4,10 @@
 
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
+## Guardian Phase Twelve · 209 candidate
+
+Expand UAP research on Home in the flagship or UAP portal. Open a timestamped clip to check a lead. On the flagship, signed-in platform administrators also see their latest patch decisions and prioritized issue numbers. The app clears the private view when hidden and opens the browser for decisions. Browser sign-in may be required.
+
 ## Guardian Phase Ten · Alpha 208
 
 With owner alerts enabled, keep Nimue active for the initial poll and the next update. Participating portals can announce new field notes. Flagship administrators receive a generic alert for their own new research leads. Tap to open Home and use the private briefing to inspect a lead. Background push is unavailable for these alerts. [Operator guide](https://www.spacesangels.com/learn)
