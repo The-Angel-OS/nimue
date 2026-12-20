@@ -19,7 +19,7 @@ import {
   type DirectoryUser,
 } from '@/lib/circle'
 import { listMyPortals, type MyPortal } from '@/lib/portals'
-import { setCurrentEnterprise } from '@/lib/payload-client'
+import { getCurrentEnterprise, setCurrentEnterprise } from '@/lib/payload-client'
 
 const roleColor: Record<string, string> = {
   space_admin: 'var(--lcars-amber)',
@@ -180,6 +180,19 @@ export default function CirclePage() {
         </div>
       )}
 
+      <button type="button" style={{ padding:'0.8rem 1rem', marginBottom:'1rem', border:'1px solid currentColor', borderRadius:18, color:accent, background:'transparent' }}
+        onClick={async()=>{
+          const portal=new URL(getCurrentEnterprise().baseUrl)
+          if(portal.protocol!=='https:'||!(portal.hostname==='spacesangels.com'||portal.hostname.endsWith('.spacesangels.com'))){
+            setErr('Guardian quests are available on Spaces Angels portals.')
+            return
+          }
+          const url=portal.origin+'/api/guardian/quests'
+          try{
+            const {Browser}=await import('@capacitor/browser')
+            await Browser.open({url})
+          }catch{window.open(url,'_blank','noopener,noreferrer')}
+        }}>◇ Guardian quests · Open in browser ↗</button>
       <header style={{ marginBottom: '1.1rem' }}>
         <div style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: accent, fontWeight: 700 }}>
           {info?.kind === 'circle' ? '👤 YOUR ' : '🏛 '}
