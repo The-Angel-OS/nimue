@@ -148,3 +148,5 @@ CAP_SERVER_URL=http://<YOUR_LAN_IP>:3002 pnpm dev
 Released under the **[MIT License](LICENSE)** — fork it, self-host it, or connect it to your own Angel OS portal.
 
 Build 209 · The flagship engineering desk opens public issue details on GitHub. Patch review still requires a separate signed-in browser. Empty queues and missing priority lists have distinct messages.
+
+Build 210 (1.3.10) · Across the portals shows public stories without switching portals. Portal managers see catalog and order counts. Private results clear on backgrounding and account or portal changes. The catalog opens in an authenticated browser.

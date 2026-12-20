@@ -1,5 +1,6 @@
 'use client'
 
+import {NetworkDesk} from './NetworkDesk'
 import {GuardianDesks} from './GuardianDesks'
 import {useEffect,useState} from 'react'
 import {getCurrentEnterprise,payloadFetch} from '@/lib/payload-client'
@@ -33,8 +34,10 @@ export function GuardianPulse(){
    const check=setInterval(()=>{if(!document.hidden&&new URL(getCurrentEnterprise().baseUrl).origin!==origin)void refresh()},2500)
    const timer=setInterval(refresh,300000)
    document.addEventListener('visibilitychange',refresh)
+   const switchPortal=()=>{setView(undefined);void refresh()}
+   window.addEventListener('nimue:portal',switchPortal)
    window.addEventListener('online',refresh)
-   return ()=>{active=false;clearInterval(timer);clearInterval(check);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh)}
+   return ()=>{window.removeEventListener('nimue:portal',switchPortal);active=false;clearInterval(timer);clearInterval(check);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh)}
  },[])
  if(!view)return null
  const {data,origin}=view
@@ -51,6 +54,7 @@ export function GuardianPulse(){
    {data?.latest&&<button style={button} onClick={()=>void open('/posts/'+encodeURIComponent(data.latest!.slug))}>{data.latest.day} · {data.latest.title} ↗</button>}
    {data?.lead&&<button style={{...button,color}} onClick={()=>void open('/api/guardian/field-notes')}>Field notes · {data.lead.motif} · {data.lead.day} ↗</button>}
    <button style={button} onClick={()=>void open('/api/guardian/quests')}>Open Guardian quests ↗</button>
+   <NetworkDesk key={'network:'+origin} origin={origin}/>
    <GuardianDesks key={origin} origin={origin}/>
  </section>
 }
