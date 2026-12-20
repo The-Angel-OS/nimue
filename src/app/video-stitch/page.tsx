@@ -18,7 +18,7 @@ import {
   type PickedVideoClip,
 } from '@/lib/videoComposer'
 
-import {cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
+import {dailyDraft,localDay,cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
 
 export default function VideoStitchPage() {
   const [history,setHistory]=useState<Stitch[]>([])
@@ -1044,6 +1044,8 @@ function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(row
   const [working,setWorking]=useState(false)
   const [notice,setNotice]=useState('')
   const [reviewed,setReviewed]=useState(false)
+  const [day,setDay]=useState(()=>localDay(row.at))
+  const draft=dailyDraft(row,day)
   const locked=working||busy
   const sources=cleanupList(row,all)
   const archive=row.archive||proof
@@ -1076,6 +1078,13 @@ function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(row
         <button style={actionStyle} disabled={locked||!reviewed} onClick={()=>void run(async()=>{
           update(saveRow({...row,archive:{...proof,verifiedAt:Date.now()}}))
         })}>I verified the full stitch plays on YouTube</button>
+      </>}
+      {row.archive && <>
+        <label>Photo day on this device
+          <input type="date" style={inputStyle} value={day} onChange={e=>setDay(e.target.value)}/>
+        </label>
+        <small>Starts with the export date. Check the day and active portal. Review the YouTube link in Leo before sending.</small>
+        {draft && <a style={{...actionStyle,textAlign:'center'}} href={'/leo?draft='+encodeURIComponent(draft)}>Draft this day with Leo</a>}
       </>}
       {row.archive && !row.trashedAt && <>
         <button disabled={locked} onClick={()=>{setUrl('');setProof(undefined);setReviewed(false);update(saveRow({...row,archive:undefined}))}}>Unlink if this is the wrong upload</button>

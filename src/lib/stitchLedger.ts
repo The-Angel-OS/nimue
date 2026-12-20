@@ -43,3 +43,24 @@ export function saveRow(row:Stitch):Stitch[]{
 export function recordStitch(output:ComposeResult,inputs:PickedVideoClip[]){
   return saveRow({output,at:Date.now(),clips:inputs.map(({uri,name,durationMs,localStamp})=>({uri,name,durationMs,localStamp}))})
 }
+
+export function localDay(at:number) {
+  const d = new Date(at)
+  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-')
+}
+
+export function dailyDraft(row:Stitch, day:string) {
+  if (!row.archive || !/^[\w-]{11}$/.test(row.archive.id) || !/^\d{4}-\d\d-\d\d$/.test(day)) return ''
+  const start = new Date(day+'T00:00:00')
+  if (!Number.isFinite(start.getTime()) || localDay(start.getTime()) !== day) return ''
+  const next = new Date(start)
+  next.setDate(next.getDate()+1)
+  const end = new Date(next.getTime()-1)
+  return [
+    'In this portal, use compile_photoblog to create a new draft titled Daily walk — '+day+'. Do not publish.',
+    'Pair my '+row.clips.length+'-clip YouTube stitch https://www.youtube.com/watch?v='+row.archive.id+
+    ' (stitchVideoId '+row.archive.id+') with my synced camera photos.',
+    'Use startIso '+start.toISOString()+' and endIso '+end.toISOString()+' with maxPhotos 40.',
+    'If the tool cannot match them, stop and tell me. Return the draft link.'
+  ].join(' ')
+}
