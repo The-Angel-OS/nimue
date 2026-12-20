@@ -70,6 +70,7 @@ export function setCurrentEnterprise(ent: Enterprise): void {
   if (!isBrowser()) return
   window.localStorage.setItem(SELECTED_ENTERPRISE_KEY, JSON.stringify(ent))
   window.localStorage.setItem(ENTERPRISE_STORAGE_KEY, ent.id)
+  window.dispatchEvent(new Event("nimue:portal"))
 }
 
 /**

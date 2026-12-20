@@ -1,7 +1,8 @@
 'use client'
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { getAuthToken, getCurrentEnterprise } from './payload-client'
+import { getAuthToken } from './payload-client'
+import { cameraDirectory } from './portals'
 
 interface CameraSyncPluginInterface {
   getPhotoPermissionStatus(): Promise<{ granted: boolean }>
@@ -11,11 +12,14 @@ interface CameraSyncPluginInterface {
   scanNewPhotos(opts: {
     folder: string
     sinceMs: number
+    uploadedIds?: string[]
+    omitScreenshots?: boolean
     limit?: number
   }): Promise<{
     photos: Array<{
       id: string
       displayName: string
+      takenMs?: number
       dateAddedMs: number
       sizeBytes: number
       mimeType: string
@@ -43,6 +47,8 @@ export interface CameraSyncConfig {
   folder: string
   syncScreenshots: boolean
   screenshotsFolder: string
+  syncUserId?: number
+  syncSpaceId?: number
   targetBaseUrl: string
   targetTenantId?: string | number
   targetPortalName: string
@@ -62,6 +68,8 @@ export interface SyncedPhotoRecord {
   portalBaseUrl?: string
   title: string
   extracted?: Record<string, string> | null
+  sourceTime?: string
+  sourceClock?: string
   syncedAt: string
 }
 
@@ -76,22 +84,19 @@ const inFlightKeys = new Set<string>()
 
 function dedupeKeysFor(item: { id: string; displayName?: string }): string[] {
   const keys = [`id:${item.id}`, item.id]
-  const name = (item.displayName || '').trim().toLowerCase()
-  if (name) keys.push(`name:${name}`)
+  // Filenames are reused by cameras. Distinct MediaStore IDs are distinct items.
   return keys
 }
 
 export function getCameraSyncConfig(): CameraSyncConfig {
-  const ent = getCurrentEnterprise()
   const defaults: CameraSyncConfig = {
     enabled: false,
     wifiOnly: true,
     folder: 'DCIM/Camera',
-    syncScreenshots: true,
+    syncScreenshots: false,
     screenshotsFolder: 'DCIM/Screenshots',
-    targetBaseUrl: ent.baseUrl || 'https://www.spacesangels.com',
-    targetTenantId: ent.tenantId,
-    targetPortalName: ent.name || 'Spaces Angels',
+    targetBaseUrl: '',
+    targetPortalName: '',
     mediaChannelSlug: 'photos',
     receiptsChannelSlug: 'receipts',
     screenshotsChannelSlug: 'screenshots',
@@ -102,7 +107,9 @@ export function getCameraSyncConfig(): CameraSyncConfig {
   try {
     const raw = window.localStorage.getItem(CFG_KEY)
     if (!raw) return defaults
-    return { ...defaults, ...(JSON.parse(raw) as Partial<CameraSyncConfig>) }
+    const saved = JSON.parse(raw) as Partial<CameraSyncConfig>
+    if (!saved.syncUserId || !saved.syncSpaceId) return {...defaults,folder:saved.folder || defaults.folder}
+    return { ...defaults, ...saved }
   } catch {
     return defaults
   }
@@ -113,7 +120,7 @@ export function saveCameraSyncConfig(patch: Partial<CameraSyncConfig>): CameraSy
   try {
     window.localStorage.setItem(CFG_KEY, JSON.stringify(next))
   } catch {
-    /* ignore */
+    throw Error('Unable to save Camera Sync settings on this device.')
   }
   return next
 }
@@ -185,6 +192,20 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
   return new Blob([bytes], { type: mimeType })
 }
 
+
+function sameTarget(cfg:CameraSyncConfig) {
+  const current=getCameraSyncConfig()
+  return !!cfg.syncUserId && !!cfg.syncSpaceId && !!cfg.targetTenantId &&
+    current.syncUserId===cfg.syncUserId && current.syncSpaceId===cfg.syncSpaceId &&
+    current.targetTenantId===cfg.targetTenantId && current.targetBaseUrl===cfg.targetBaseUrl
+}
+async function checkDestination(cfg:CameraSyncConfig) {
+  if (!sameTarget(cfg)) throw Error('Choose your photo destination in Camera Sync first.')
+  const {userId,sites}=await cameraDirectory()
+  if (cfg.syncUserId!==userId || !sites.some(p=>p.role==='owner' && String(p.tenantId)===String(cfg.targetTenantId) && p.baseUrl===cfg.targetBaseUrl) || !sameTarget(cfg))
+    throw Error('Photo destination changed. Review Camera Sync.')
+}
+
 async function uploadAndAutoRouteBlob(
   blob: Blob,
   filename: string,
@@ -192,7 +213,10 @@ async function uploadAndAutoRouteBlob(
   height: number | undefined,
   cfg: CameraSyncConfig,
   isScreenshot = false,
+  timing?: {takenMs?:number; dateAddedMs:number},
 ): Promise<SyncedPhotoRecord> {
+  await checkDestination(cfg)
+  if (isScreenshot && !getCameraSyncConfig().syncScreenshots) throw Error('Screenshots are switched off.')
   const token = getAuthToken()
   if (!token) throw new Error('Sign in first to sync photos.')
 
@@ -207,11 +231,13 @@ async function uploadAndAutoRouteBlob(
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({
+      cameraSync:true, tenantId:cfg.targetTenantId,
       filename,
       mimeType: blob.type || 'image/jpeg',
       filesize: blob.size,
     }),
   })
+  if (!sameTarget(cfg) || token!==getAuthToken()) throw Error('Destination or account changed.')
   const mintJson = await mintRes.json().catch(() => ({}))
   if (!mintRes.ok || !mintJson?.url || !mintJson?.key) {
     throw new Error(mintJson?.error || `R2 upload mint failed (HTTP ${mintRes.status})`)
@@ -232,6 +258,7 @@ async function uploadAndAutoRouteBlob(
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({
+      cameraSync:true,
       key: mintJson.key,
       mimeType: blob.type || 'image/jpeg',
       filesize: blob.size,
@@ -246,11 +273,15 @@ async function uploadAndAutoRouteBlob(
     throw new Error(regJson?.error || `Media register failed (HTTP ${regRes.status})`)
   }
 
+  const captured=timing?.takenMs
+  const sourceClock=timing ? (captured ? 'taken' : 'added') : 'snap'
+  const sourceTime=new Date(captured || timing?.dateAddedMs || Date.now()).toISOString()
   // 4. Smart Gemini auto-route to #receipts or #media
   const routeRes = await fetch(`${base}/api/media-ops/auto-route`, {
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({
+      cameraSync:true, syncSpaceId:cfg.syncSpaceId,
       mediaId,
       ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
       mediaChannelSlug: cfg.mediaChannelSlug || 'photos',
@@ -258,7 +289,7 @@ async function uploadAndAutoRouteBlob(
       screenshotsChannelSlug: cfg.screenshotsChannelSlug || 'screenshots',
       isScreenshot,
       smartRouting: cfg.smartRouting,
-      deviceLabel: 'Nimue Android',
+      deviceLabel: 'Nimue '+(isScreenshot?'screenshot ':'photo ')+sourceClock+' '+sourceTime,
     }),
   })
   const routeJson = await routeRes.json().catch(() => ({}))
@@ -275,6 +306,7 @@ async function uploadAndAutoRouteBlob(
     portalBaseUrl: base,
     title: String(routeJson.title || filename),
     extracted: routeJson.extracted ?? null,
+    sourceTime, sourceClock,
     syncedAt: new Date().toISOString(),
   }
   appendSyncLog(record)
@@ -325,6 +357,7 @@ async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; m
     throw new Error('Folder sync is available on Android devices.')
   }
   const cfg = getCameraSyncConfig()
+  await checkDestination(cfg)
   const granted = await requestCameraSyncPermission()
   if (!granted) {
     throw new Error('Photo library permission is required to scan your camera folder.')
@@ -337,18 +370,25 @@ async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; m
     }
   }
 
+  const uploadedIds=[...getUploadedIds()].filter(k=>/^[0-9]+$/.test(k))
+  const limit=opts?.maxBatch ?? 10
+  let batchEnd=Infinity
+  function trackBatch(items:{dateAddedMs:number}[]) {
+    if(items.length>=limit) batchEnd=Math.min(batchEnd,items[items.length-1].dateAddedMs)
+  }
   const camScan = await CameraSyncNative.scanNewPhotos({
     folder: cfg.folder || 'DCIM/Camera',
     sinceMs: cfg.lastSyncedMs,
-    limit: opts?.maxBatch ?? 10,
+    limit, uploadedIds, omitScreenshots:!cfg.syncScreenshots,
   })
+  trackBatch(camScan.photos)
   const seenScanIds = new Set<string>()
   const combined: Array<{ item: (typeof camScan.photos)[number]; isScreenshot: boolean }> = []
   for (const item of camScan.photos || []) {
     if (seenScanIds.has(item.id)) continue
     seenScanIds.add(item.id)
     const isShotByName = /^screenshot[_-]/i.test(item.displayName || '') || /screenshots/i.test(item.folder || '')
-    combined.push({ item, isScreenshot: isShotByName })
+    if (!isShotByName || cfg.syncScreenshots) combined.push({ item, isScreenshot: isShotByName })
   }
 
   if (cfg.syncScreenshots) {
@@ -356,15 +396,16 @@ async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; m
     let shotScan = await CameraSyncNative.scanNewPhotos({
       folder: primaryShotFolder,
       sinceMs: cfg.lastSyncedMs,
-      limit: opts?.maxBatch ?? 10,
+      limit, uploadedIds, omitScreenshots:!cfg.syncScreenshots,
     }).catch(() => ({ photos: [] }))
     if ((!shotScan.photos || shotScan.photos.length === 0) && primaryShotFolder === 'DCIM/Screenshots') {
       shotScan = await CameraSyncNative.scanNewPhotos({
         folder: 'Pictures/Screenshots',
         sinceMs: cfg.lastSyncedMs,
-        limit: opts?.maxBatch ?? 10,
+        limit, uploadedIds, omitScreenshots:!cfg.syncScreenshots,
       }).catch(() => ({ photos: [] }))
     }
+    trackBatch(shotScan.photos)
     for (const item of shotScan.photos || []) {
       if (seenScanIds.has(item.id)) continue
       seenScanIds.add(item.id)
@@ -395,6 +436,7 @@ async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; m
         img.height,
         cfg,
         isScreenshot,
+        item,
       )
       markUploadedItem(item)
       records.push(rec)
@@ -406,8 +448,8 @@ async function runCameraFolderSyncInternal(opts?: { ignoreWifiCheck?: boolean; m
     }
   }
 
-  if (records.length > 0) {
-    saveCameraSyncConfig({ lastSyncedMs: newestMs })
+  if (records.length > 0 && errors.length === 0) {
+    if (sameTarget(cfg)) saveCameraSyncConfig({ lastSyncedMs: Math.min(newestMs,batchEnd) })
   }
 
   return {
@@ -429,6 +471,7 @@ export async function compileTodaysPhotoblog(topic?: string): Promise<{
   const token = getAuthToken()
   if (!token) throw new Error('Sign in first to draft a photoblog.')
   const cfg = getCameraSyncConfig()
+  await checkDestination(cfg)
   const base = cfg.targetBaseUrl.replace(/\/$/, '')
   const res = await fetch(`${base}/api/media-ops/compile-photoblog`, {
     method: 'POST',
@@ -438,6 +481,7 @@ export async function compileTodaysPhotoblog(topic?: string): Promise<{
     },
     body: JSON.stringify({
       ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
+      cameraSync:true,
       channelSlug: cfg.mediaChannelSlug || 'photos',
       topic: topic?.trim() || undefined,
     }),
@@ -479,6 +523,7 @@ export async function fetchPortalMediaUsage(): Promise<PortalMediaUsage | null> 
   if (!token) return null
   const cfg = getCameraSyncConfig()
   const base = cfg.targetBaseUrl.replace(/\/$/, '')
+  if (!sameTarget(cfg)) return null
   const q = cfg.targetTenantId != null ? `?tenantId=${encodeURIComponent(String(cfg.targetTenantId))}` : ''
   try {
     const res = await fetch(`${base}/api/media-ops/usage${q}`, {

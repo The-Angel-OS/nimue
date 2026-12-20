@@ -40,7 +40,7 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
           window.sessionStorage.setItem('nimue.cameraSync.lastTick', String(Date.now()))
           void import('@/lib/cameraSync').then(({ getCameraSyncConfig, syncCameraFolderNow }) => {
             const c = getCameraSyncConfig()
-            if (c.enabled || c.syncScreenshots) {
+            if (c.enabled) {
               void syncCameraFolderNow({ maxBatch: 6 }).catch(() => {})
             }
           })
@@ -87,7 +87,9 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
     router.push('/')
   }
 
+  const hue = [...host].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,0)
   useEffect(() => {
+    function refresh() {
     import('@/lib/payload-client')
       .then(({ getCurrentEnterprise }) => {
         const e = getCurrentEnterprise()
@@ -99,6 +101,10 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
         }
       })
       .catch(() => {})
+    }
+    refresh()
+    window.addEventListener('nimue:portal', refresh)
+    return ()=>window.removeEventListener('nimue:portal', refresh)
   }, [])
 
   // Wire native Android hardware / gesture Back button to step Up cleanly
@@ -227,8 +233,8 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
             gap: 6,
             padding: '0.28rem 0.5rem',
             borderRadius: 999,
-            border: '1px solid rgba(34,204,136,0.20)',
-            background: 'rgba(17,17,34,0.55)',
+            border: '2px solid hsl('+hue+' 78% 67%)',
+            background: 'hsl('+hue+' 58% 16%)',
             cursor: 'pointer',
             WebkitTapHighlightColor: 'transparent',
           }}
@@ -246,7 +252,7 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
               whiteSpace: 'nowrap',
             }}
           >
-            {name || '…'}
+            <span aria-live="polite">{name || '…'}</span>
             {host && !showUp && (
               <span style={{ color: 'var(--lcars-text-muted)', fontWeight: 400, letterSpacing: '0.04em', textTransform: 'none' }}>
                 {' · '}

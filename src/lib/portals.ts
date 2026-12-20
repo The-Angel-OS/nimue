@@ -10,7 +10,7 @@
  * roaming portals under the same node needs no re-login.
  */
 
-import { payloadFetch, getCurrentEnterprise } from './payload-client'
+import { getAuthToken, payloadFetch, getCurrentEnterprise } from './payload-client'
 import { mapTenantToEnterprise, type DiscoveredEnterprise } from './federation'
 import { getMe } from './auth'
 
@@ -105,6 +105,27 @@ export async function countOwnedPortals(): Promise<number | null> {
   }
 }
 
+
+export type SyncChannel = {name:string; slug:string; spaceId:number; spaceName:string}
+export async function cameraDirectory(target?:string|number) {
+  const node=getCurrentEnterprise()
+  const jwt=getAuthToken()
+  if (!jwt || !/^https:\/\/(?:[a-z0-9-]+\.)?spacesangels\.com\/?$/i.test(node.baseUrl))
+    throw Error('Sign in to Spaces Angels first.')
+  const result=await fetch('https://www.spacesangels.com/api/nimue/portals'+(target?'?target='+encodeURIComponent(target):''),{
+    headers:{ Authorization:'JWT '+jwt },cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)
+  })
+  if (!result.ok) throw Error('Cannot verify your portals. Reconnect and try again.')
+  const data=await result.json()
+  if (!data.userId) throw Error('Please sign in again.')
+  const sites:MyPortal[]=[]
+  for (const t of data.sites || []) {
+    const site=mapTenantToEnterprise(t,node)
+    if(site) sites.push({...site,role:t.sync?'owner':'open',status:'active'})
+  }
+  return {sites,userId:Number(data.userId),channels:(data.channels || []) as SyncChannel[]}
+}
+
 export async function listMyPortals(): Promise<MyPortal[]> {
   const me = await getMe()
   if (!me) return []
@@ -144,5 +165,8 @@ export async function listMyPortals(): Promise<MyPortal[]> {
     }
   }
 
+  try {
+    for (const site of (await cameraDirectory()).sites) add(site)
+  } catch { /* retain existing memberships offline */ }
   return [...byUrl.values()].sort((a, b) => a.name.localeCompare(b.name))
 }

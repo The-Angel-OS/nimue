@@ -13,7 +13,7 @@ import {
   type SelfProvisionResult,
   type YouTubePreviewResult,
 } from '@/lib/portalStart'
-import { saveCameraSyncConfig } from '@/lib/cameraSync'
+
 
 const ARCHETYPES = [
   { id: 'creator', label: 'Creator / YouTuber', focus: ['Videos', 'Memberships', 'Spaces', 'Shop'] },
@@ -95,14 +95,8 @@ export default function StartPortalPage() {
         youtubeChannelId: ytPreview?.channelId || undefined,
         focus: selected ? [...selected.focus] : undefined,
       })
-      // Automatically bind Snap & Camera Sync to the user's brand-new Guardian Angel portal
-      if (res?.url) {
-        saveCameraSyncConfig({
-          targetBaseUrl: res.url.replace(/\/+$/, ''),
-          targetTenantId: res.tenantId,
-          targetPortalName: name.trim() || res.slug || clean,
-        })
-      }
+      // Preselect during setup only. Creating another portal never moves an existing backup.
+      if (res?.tenantId) sessionStorage.setItem('nimue.newPortal',String(res.tenantId))
       setCreated(res)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
