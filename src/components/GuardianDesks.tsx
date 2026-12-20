@@ -62,8 +62,12 @@ export function GuardianDesks({origin}:{origin:string}){
    <button type="button" style={button} onClick={()=>void open(research)}>Open research desk ↗</button>
   </>}
   {desk&&<details><summary style={{padding:'12px 0'}}>Engineering · {desk.jobs.length} recent proposals</summary>
+    <p>Lab results stay private. Review the diff and tests in your signed-in browser before applying a change.</p>
+    {desk.jobs.length===0&&<p>No recent patch requests.</p>}
     {desk.jobs.map((j,i)=><p key={i} style={{overflowWrap:'anywhere'}}>{j.stage} · {j.date}<br/>{j.path}</p>)}
-    {desk.issues.map(i=><div key={i.number}>#{i.number} · {i.priority} · {i.area}</div>)}
+    <strong>Priority issues</strong>
+    {desk.issues.length===0&&<p>No current priority list.</p>}
+    {desk.issues.map(i=><div key={i.number}>#{i.number} · {i.priority} · {i.area}{Number.isSafeInteger(i.number)&&i.number>0&&<button type="button" style={button} onClick={()=>void open("https://github.com/The-Angel-OS/angels-os/issues/"+i.number)}>Inspect issue ↗</button>}</div>)}
     <button type="button" style={button} onClick={()=>void open(flagship+'/api/guardian/bridge#engineering')}>Review in browser ↗</button>
   </details>}
  </div>
