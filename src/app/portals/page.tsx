@@ -7,6 +7,7 @@ import { listMyPortals, getFavoritePortal, setFavoritePortal, dioceseOf, type My
 import { listPortalChannelsAndDms } from '@/lib/channels'
 import { isAuthed } from '@/lib/auth'
 import { setCurrentEnterprise, getCurrentEnterprise } from '@/lib/payload-client'
+import {ExplorePortals} from '@/components/ExplorePortals'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
 export default function PortalsPage() {
@@ -304,7 +305,8 @@ export default function PortalsPage() {
 
       {!authed ? (
         <div style={{ border: '1px solid rgba(153,204,255,0.2)', borderRadius: 12, padding: '1.25rem', fontSize: '0.8rem', color: 'var(--lcars-text-muted)' }}>
-          Sign in first to see the portals you belong to.
+          <ExplorePortals/>
+          <p style={{marginTop:24}}>Sign in to see your memberships and private spaces.</p>
           <div style={{ marginTop: 12 }}>
             <Link href="/login" style={{ color: 'var(--lcars-blue)', textDecoration: 'none', letterSpacing: '0.12em', fontSize: '0.72rem' }}>› AUTHORIZE</Link>
           </div>

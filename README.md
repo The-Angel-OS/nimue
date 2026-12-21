@@ -169,3 +169,7 @@ Home previews four eligible listings from the active portal and opens its shop a
 ## Guardian Phase Twenty
 
 Stories show their portal hostname and open the full story or shop in the browser. Close the browser to return. A portal change disables stale links. The shelf reports an empty catalog explicitly. Verify web handoff and back navigation in a separate BlueStacks debug build without signing in or placing orders. Alpha remains on hold.
+
+## Guardian Phase Twenty-One
+
+Guests can select a public portal in the ribbon and open its posts without enrolling. Authenticated users keep the membership selector. Check the story hostname before browser handoff and confirm the original sync destination remains selected. Alpha is held.
