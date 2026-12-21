@@ -173,3 +173,7 @@ Stories show their portal hostname and open the full story or shop in the browse
 ## Guardian Phase Twenty-One
 
 Guests can select a public portal in the ribbon and open its posts without enrolling. Authenticated users keep the membership selector. Check the story hostname before browser handoff and confirm the original sync destination remains selected. Alpha is held.
+
+## Guardian Phase Twenty-Two
+
+The manager-only Creator desk links to the portal’s private Printify cost review when its catalog connection is available. Supplier prices stay in the authenticated web workspace. A separate web login may be required. This link never submits an order or changes pricing.
