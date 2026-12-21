@@ -2,6 +2,8 @@
   <img src="src/app/icon.png" alt="Nimue — The Angel OS Android Companion" width="110" />
 </p>
 
+Guardian XV · Studio shows Printify catalog-only mode for connected portals. Counts are portal-wide. The mobile view cannot place supplier orders. Verify variant costs in the portal’s Products dashboard.
+
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
 
 ## Guardian Phase Twelve · 209 candidate
