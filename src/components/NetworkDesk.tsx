@@ -11,6 +11,7 @@ async function browse(url:string){
   await Browser.open({url}).catch(()=>window.open(url,'_blank','noopener,noreferrer'))
 }
 export function NetworkDesk({origin}:{origin:string}){
+  const [shelf,setShelf]=useState<{origin:string;items:{title:string;slug:string;cents:number|null}[]}>()
   const [stories,setStories]=useState<Story[]>()
   const [desk,setDesk]=useState<Studio>()
   const [expanded,setExpanded]=useState(false)
@@ -20,11 +21,17 @@ export function NetworkDesk({origin}:{origin:string}){
     const c=new AbortController()
     const token=getAuthToken()
     const current=()=>!c.signal.aborted&&!document.hidden&&origin===new URL(getCurrentEnterprise().baseUrl).origin&&token===getAuthToken()
-    const clear=()=>{c.abort();setDesk(undefined);setStories(undefined);setFailed(false)}
+    const clear=()=>{c.abort();setShelf(undefined);setDesk(undefined);setStories(undefined);setFailed(false)}
     const refresh=()=>{clear();if(!document.hidden)setRevision(n=>n+1)}
     const check=setInterval(()=>{if(!c.signal.aborted&&!current())refresh()},1500)
     if(current()){
       const options={cache:'no-store' as const,credentials:'omit' as const,redirect:'error' as const,signal:c.signal}
+      if(/^https:\/\/([a-z0-9-]+\.)?spacesangels\.com$/.test(origin)){
+        void fetch(origin+'/api/guardian/pulse?view=shop',options)
+          .then(r=>r.ok?r.json():null).then(data=>{
+            if(current()&&Array.isArray(data?.products))setShelf({origin,items:data.products.slice(0,4)})
+          }).catch(()=>{})
+      }
       if(token&&/^https:\/\/([a-z0-9-]+\.)?spacesangels\.com$/.test(origin)){
         void fetch(origin+'/api/fulfillment-ops/pod/status?view=studio',{...options,headers:{Authorization:'JWT '+token}})
           .then(r=>r.ok?r.json():null).then(data=>{if(current()&&data?.studio)setDesk(data.studio)}).catch(()=>{})
@@ -48,7 +55,12 @@ export function NetworkDesk({origin}:{origin:string}){
       <strong>Creator desk</strong>
       <div style={{fontSize:13,marginTop:5}}>{desk.provider} · {desk.designs} live · {desk.drafts} drafts · {desk.orders} orders{desk.printifyMode && <div>Printify · {desk.printifyMode}</div>}</div>
       <button style={action} onClick={()=>void browse(origin+'/dashboard/products')}>Review catalog ↗</button>
+      <button style={action} onClick={()=>void browse(origin+'/dashboard/admin/site-log')}>Site Log &amp; journeys ↗</button>
     </div>}
+    <button type="button" style={action} onClick={()=>void browse(origin+'/shop')}>Shop this portal on the web ↗</button>
+    {shelf?.origin===origin&&shelf.items.map(p=><button key={p.slug} style={{...action,display:'block',width:'100%',borderTop:'1px solid #34455c'}} onClick={()=>void browse(origin+'/products/'+encodeURIComponent(p.slug))}>
+      {p.title} · {p.cents?'US$'+(p.cents/100).toFixed(2):'View options'} ↗
+    </button>)}
     <button type="button" style={{...action,width:'100%',display:'flex',justifyContent:'space-between'}} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>Across the portals <span>{expanded?'−':'+'}</span></button>
     {expanded&&<>
       {failed?<button style={action} onClick={()=>{setFailed(false);setRevision(n=>n+1)}}>Couldn’t load stories. Retry</button>:!stories?<small>Looking for updates…</small>:!stories.length?<small>No other stories yet.</small>:stories.map(s=>
