@@ -161,3 +161,7 @@ Build 210 (1.3.10) · Across the portals shows public stories without switching 
 ## Guardian XVIII · Portal activity
 
 The Home briefing distinguishes the browsing portal from the Camera Sync destination. The ribbon follows the active portal. Personal activity comes from an authenticated, uncached request. Ask Leo opens a draft for review. Switching portals never changes the sync target. No Alpha release.
+
+## Guardian Phase Nineteen
+
+Home previews four eligible listings from the active portal and opens its shop and product pages in the browser. Studio users can open Site Log. Portal changes clear the shelf. Verify on Android by switching between a stocked portal and an empty one, checking domains and back navigation. Native checkout, device verification and Alpha release remain pending.
