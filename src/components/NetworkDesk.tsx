@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {getAuthToken,getCurrentEnterprise} from '@/lib/payload-client'
 
 type Story={host:string;portal:string;slug:string;title:string;day:string}
-type Studio={designs:number;drafts:number;orders:number;provider:string}
+type Studio={designs:number;drafts:number;orders:number;provider:string;printifyMode?:string}
 const hosts=['www','hauntedmoon','mlb','uap','clearwater-cruisin'].map(n=>n+'.spacesangels.com')
 const action={background:'none',color:'#93e1d7',border:'none',padding:'12px 0',fontSize:14,textAlign:'left' as const}
 async function browse(url:string){
@@ -42,7 +42,7 @@ export function NetworkDesk({origin}:{origin:string}){
   return <div style={{borderTop:'1px solid #34455c',marginTop:6}}>
     {desk&&<div style={{background:'#192e40',borderRadius:10,padding:14,marginTop:12}}>
       <strong>Creator desk</strong>
-      <div style={{fontSize:13,marginTop:5}}>{desk.provider} · {desk.designs} live · {desk.drafts} drafts · {desk.orders} orders</div>
+      <div style={{fontSize:13,marginTop:5}}>{desk.provider} · {desk.designs} live · {desk.drafts} drafts · {desk.orders} orders{desk.printifyMode && <div>Printify · {desk.printifyMode}</div>}</div>
       <button style={action} onClick={()=>void browse(origin+'/dashboard/products')}>Review catalog ↗</button>
     </div>}
     <button type="button" style={{...action,width:'100%',display:'flex',justifyContent:'space-between'}} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>Across the portals <span>{expanded?'−':'+'}</span></button>
