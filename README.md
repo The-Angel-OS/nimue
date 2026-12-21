@@ -165,3 +165,7 @@ The Home briefing distinguishes the browsing portal from the Camera Sync destina
 ## Guardian Phase Nineteen
 
 Home previews four eligible listings from the active portal and opens its shop and product pages in the browser. Studio users can open Site Log. Portal changes clear the shelf. Verify on Android by switching between a stocked portal and an empty one, checking domains and back navigation. Native checkout, device verification and Alpha release remain pending.
+
+## Guardian Phase Twenty
+
+Stories show their portal hostname and open the full story or shop in the browser. Close the browser to return. A portal change disables stale links. The shelf reports an empty catalog explicitly. Verify web handoff and back navigation in a separate BlueStacks debug build without signing in or placing orders. Alpha remains on hold.
