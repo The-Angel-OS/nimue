@@ -2,6 +2,8 @@
   <img src="src/app/icon.png" alt="Nimue — The Angel OS Android Companion" width="110" />
 </p>
 
+Guardian XVI · Open the current portal’s public Community board or Learn guide from Network Desk. Browser links carry no Nimue token. Sign in on the web to contribute. My Nimue personal sync spaces and the suitcase transfer are proposals. Sync destinations have not changed.
+
 Guardian XV · Studio shows Printify catalog-only mode for connected portals. Counts are portal-wide. The mobile view cannot place supplier orders. Verify variant costs in the portal’s Products dashboard.
 
 <h1 align="center">Nimue — The Angel OS Android Companion</h1>
