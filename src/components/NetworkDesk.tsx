@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
+import {MerchantCard} from './MerchantCard'
 import {getAuthToken,getCurrentEnterprise} from '@/lib/payload-client'
 
 type Story={host:string;portal:string;slug:string;title:string;day:string}
@@ -55,10 +56,7 @@ export function NetworkDesk({origin}:{origin:string}){
       <strong>Creator desk</strong>
       <div style={{fontSize:13,marginTop:5}}>{desk.provider} · {desk.designs} live · {desk.drafts} drafts · {desk.orders} orders{desk.printifyMode && <div>Printify · {desk.printifyMode}</div>}</div>
       <button style={action} onClick={()=>void browse(origin+'/dashboard/products')}>Review catalog ↗</button>
-      {desk.printifyMode&&<div style={{borderTop:'1px solid #34455c',marginTop:6}}>
-        <button type="button" style={action} onClick={()=>void browse(origin+'/dashboard/products#supplier-check')}>Check Printify costs &amp; pricing ↗</button>
-        <div style={{fontSize:13,color:'#abbed4'}}>Private review opens on {new URL(origin).hostname}. No order is placed.</div>
-      </div>}
+      {desk.printifyMode&&<MerchantCard key={origin} origin={origin} open={()=>void browse(origin+'/dashboard/products#supplier-check')}/>}
       <button style={action} onClick={()=>void browse(origin+'/dashboard/admin/site-log')}>Site Log &amp; journeys ↗</button>
     </div>}
     <button type="button" style={action} onClick={()=>void browse(origin+'/shop')}>Shop · {new URL(origin).hostname} ↗</button>
