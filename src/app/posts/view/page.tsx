@@ -3,6 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Player } from '@/components/Interactive/Player'
+import {StoryShop} from '@/components/StoryShop'
+import {getCurrentEnterprise} from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
   formatTimestamp,
@@ -18,6 +20,7 @@ function PostDetailInner() {
   const sp = useSearchParams()
   const id = sp.get('id') || ''
 
+  const [storyOrigin,setStoryOrigin]=useState('')
   const [post, setPost] = useState<PostItem | null>(null)
   const [navIds, setNavIds] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -74,9 +77,12 @@ function PostDetailInner() {
     setErr(null)
     setStartSec(0)
     setTranscriptOpen(false)
+    const origin=new URL(getCurrentEnterprise().baseUrl).origin
+    setStoryOrigin(origin)
     getPostById(id)
       .then((p) => {
-        if (live) setPost(p)
+        if(live&&origin===new URL(getCurrentEnterprise().baseUrl).origin)setPost(p)
+        else if(live)setErr('Portal changed. Return to the feed to choose a story.')
       })
       .catch((e) => {
         if (live) setErr(e instanceof Error ? e.message : String(e))
@@ -291,6 +297,7 @@ function PostDetailInner() {
             </div>
           </header>
 
+          {storyOrigin&&<StoryShop key={storyOrigin+post.id} origin={storyOrigin} slug={post.slug}/>}
           {/* Post body */}
           {post.interactive?.map(item => <Player key={item.url} item={item} />)}
           {post.bodyParagraphs.length > 0 && (

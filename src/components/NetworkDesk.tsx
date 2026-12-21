@@ -57,7 +57,8 @@ export function NetworkDesk({origin}:{origin:string}){
       <button style={action} onClick={()=>void browse(origin+'/dashboard/products')}>Review catalog ↗</button>
       <button style={action} onClick={()=>void browse(origin+'/dashboard/admin/site-log')}>Site Log &amp; journeys ↗</button>
     </div>}
-    <button type="button" style={action} onClick={()=>void browse(origin+'/shop')}>Shop this portal on the web ↗</button>
+    <button type="button" style={action} onClick={()=>void browse(origin+'/shop')}>Shop · {new URL(origin).hostname} ↗</button>
+    {shelf?.origin===origin&&!shelf.items.length&&<div style={{fontSize:13,color:'#abbed4'}}>No featured products here yet. Check the portal for updates.</div>}
     {shelf?.origin===origin&&shelf.items.map(p=><button key={p.slug} style={{...action,display:'block',width:'100%',borderTop:'1px solid #34455c'}} onClick={()=>void browse(origin+'/products/'+encodeURIComponent(p.slug))}>
       {p.title} · {p.cents?'US$'+(p.cents/100).toFixed(2):'View options'} ↗
     </button>)}
