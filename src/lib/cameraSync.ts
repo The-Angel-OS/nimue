@@ -268,6 +268,7 @@ async function uploadAndAutoRouteBlob(
     }),
   })
   const regJson = await regRes.json().catch(() => ({}))
+  if (!sameTarget(cfg) || token!==getAuthToken()) throw Error('Destination or account changed.')
   const mediaId = regJson?.doc?.id
   if (!regRes.ok || !mediaId) {
     throw new Error(regJson?.error || `Media register failed (HTTP ${regRes.status})`)
@@ -481,7 +482,7 @@ export async function compileTodaysPhotoblog(topic?: string): Promise<{
     },
     body: JSON.stringify({
       ...(cfg.targetTenantId != null ? { tenantId: cfg.targetTenantId } : {}),
-      cameraSync:true,
+      cameraSync:true, syncSpaceId:cfg.syncSpaceId,
       channelSlug: cfg.mediaChannelSlug || 'photos',
       topic: topic?.trim() || undefined,
     }),

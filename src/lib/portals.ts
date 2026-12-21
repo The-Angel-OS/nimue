@@ -106,14 +106,15 @@ export async function countOwnedPortals(): Promise<number | null> {
 }
 
 
-export type SyncChannel = {name:string; slug:string; spaceId:number; spaceName:string}
-export async function cameraDirectory(target?:string|number) {
+export type SyncChannel = {name:string; slug:string; spaceId:number; spaceName:string; messages?:number; originals?:number; owned?:number}
+export async function cameraDirectory(target?:string|number,prepare=false) {
   const node=getCurrentEnterprise()
   const jwt=getAuthToken()
   if (!jwt || !/^https:\/\/(?:[a-z0-9-]+\.)?spacesangels\.com\/?$/i.test(node.baseUrl))
     throw Error('Sign in to Spaces Angels first.')
-  const result=await fetch('https://www.spacesangels.com/api/nimue/portals'+(target?'?target='+encodeURIComponent(target):''),{
-    headers:{ Authorization:'JWT '+jwt },cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)
+  const result=await fetch(target?'https://www.spacesangels.com/api/nimue/home':'https://www.spacesangels.com/api/nimue/portals',{
+    ...(target?{method:'POST',body:JSON.stringify({tenantId:target,action:prepare?'prepare':'preview'})}:{}),
+    headers:{ Authorization:'JWT '+jwt, 'Content-Type':'application/json' },cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)
   })
   if (!result.ok) throw Error('Cannot verify your portals. Reconnect and try again.')
   const data=await result.json()

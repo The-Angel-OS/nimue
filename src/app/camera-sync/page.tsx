@@ -92,9 +92,10 @@ export default function CameraSyncPage() {
     if (!selected?.tenantId) return
     cameraDirectory(selected.tenantId).then(async ({channels,userId})=>{
       if (!live) return
-      if (userId!==uid || !channels.length) throw Error('No private AI Bus is available. Try again after setup completes.')
+      if (userId!==uid) throw Error('Your account changed. Please reconnect.')
       setPortalChannels(channels)
       setChannelOwner(selected.baseUrl)
+      if(!channels.length)return
       const response=await fetch(selected.baseUrl+'/api/spaces-ops/email-prefs?spaceId='+channels[0].spaceId,
         {headers:{Authorization:'JWT '+getAuthToken()},cache:'no-store',redirect:'error'}).catch(()=>null)
       if(response?.ok){
@@ -113,7 +114,7 @@ export default function CameraSyncPage() {
         body:JSON.stringify({spaceId:portalChannels[0].spaceId,mode})})
       if(!response.ok) throw Error()
       setDigest(mode)
-      setStatusMsg('AI Bus email preference saved.')
+      setStatusMsg('My Nimue email preference saved.')
     } catch {setErr('Could not save your email preference. Try again.')}
   }
 
@@ -290,7 +291,8 @@ export default function CameraSyncPage() {
 
   const ownedPortals=portals
   const needsOwnPortal=portalsLoaded && !ownedPortals.length
-  const ready=!!selected && channelOwner===choice && cfg.targetBaseUrl===choice && cfg.syncUserId===uid &&
+  const samePortal=!!selected && cfg.syncUserId===uid && cfg.targetBaseUrl===choice && String(cfg.targetTenantId)===String(selected.tenantId)
+  const ready=!!portalChannels.length && !!selected && channelOwner===choice && cfg.targetBaseUrl===choice && cfg.syncUserId===uid &&
     String(cfg.targetTenantId)===String(selected.tenantId) && cfg.syncSpaceId===portalChannels[0]?.spaceId
 
   const channelOptions = (fallbackSlug: string) => {
@@ -300,7 +302,7 @@ export default function CameraSyncPage() {
       label: `${c.name} · #${c.slug}${c.spaceName ? ` (${c.spaceName})` : ''}`,
     }))
     if (!slugs.has(fallbackSlug.toLowerCase())) {
-      opts.unshift({ slug: fallbackSlug, label: `#${fallbackSlug} (AI Bus · auto-create)` })
+      opts.unshift({ slug: fallbackSlug, label: `#${fallbackSlug} (My Nimue · auto-create)` })
     }
     return opts
   }
@@ -371,19 +373,29 @@ export default function CameraSyncPage() {
           </select>
           {cfg.syncUserId===uid && <small>Saved destination · {cfg.targetPortalName} · {cfg.enabled?'Auto-sync on':'Auto-sync off'}</small>}
           {selected && channelOwner===choice && !ready &&
-            <button style={{...inp,cursor:'pointer'}} onClick={()=>{
-              sessionStorage.removeItem('nimue.newPortal')
-              updateCfg({targetBaseUrl:choice,targetTenantId:selected.tenantId,targetPortalName:selected.name,
-                syncUserId:uid,syncSpaceId:portalChannels[0].spaceId,enabled:false,wifiOnly:true,syncScreenshots:false,
-                mediaChannelSlug:'photos',receiptsChannelSlug:'receipts',screenshotsChannelSlug:'screenshots',
-                lastSyncedMs:Date.now()})
-              setLastResult(null)
-              setStatusMsg('Destination saved. Review channels before turning on sync.')
-            }}>Use {selected.name} · start with new photos only</button>}
+            <button disabled={busy!=='none'} style={{...inp,cursor:'pointer'}} onClick={async()=>{
+              setBusy('sync')
+              const token=getAuthToken()
+              try{
+                const {channels,userId}=await cameraDirectory(selected.tenantId,true)
+                if(token!==getAuthToken()||userId!==uid||!channels.length||channels.some(c=>c.spaceId!==channels[0].spaceId))
+                  throw Error('Your account or destination changed. Try again.')
+                sessionStorage.removeItem('nimue.newPortal')
+                updateCfg({targetBaseUrl:choice,targetTenantId:selected.tenantId,targetPortalName:selected.name,
+                  syncUserId:uid,syncSpaceId:channels[0].spaceId,enabled:false,
+                  ...(!samePortal?{wifiOnly:true,syncScreenshots:false,mediaChannelSlug:'photos',receiptsChannelSlug:'receipts',
+                    screenshotsChannelSlug:'screenshots',lastSyncedMs:Date.now()}:{} )})
+                setPortalChannels(channels)
+                setLastResult(null)
+                setStatusMsg('My Nimue is ready. Review your channels and turn on sync.')
+                setRetry(n=>n+1)
+              }catch(e){setProblem(e instanceof Error?e.message:'Could not prepare My Nimue.')}
+              finally{setBusy('none')}
+            }}>Use My Nimue on {selected.name} · {samePortal?'keep sync history':'new photos only'}</button>}
           {!ready && <small>Saving a destination pauses automatic sync. Your previous uploads stay where they are.</small>}
         </>}
         {ready && selected && <>
-          <strong>2 · Private AI Bus channels</strong>
+          <strong>2 · My Nimue channels</strong>
           {([['Photos','mediaChannelSlug'],['Receipts','receiptsChannelSlug'],['Screenshots','screenshotsChannelSlug']] as const).map(([title,key])=>
             <label key={key}>{title}
               <select disabled={busy!=='none'} style={inp} value={cfg[key]} onChange={e=>updateCfg({[key]:e.target.value})}>
@@ -394,9 +406,17 @@ export default function CameraSyncPage() {
                 router.push('/media?space='+cfg.syncSpaceId+'&channel='+encodeURIComponent(cfg[key] || 'screenshots')+'&name='+encodeURIComponent(title))
               }}>View #{cfg[key]} in Nimue →</button>
             </label>)}
+          <details style={{padding:12,border:'1px solid #395671',borderRadius:12}}>
+            <summary>My suitcase · review your sync history</summary>
+            {portalChannels.map(c=><p key={c.slug}>#{c.slug} · {c.messages??0} messages · {c.originals??0} linked files · {c.owned??0} verified uploads</p>)}
+            <small>Counts are per channel. Older files can lack owner records. This preview moves nothing.</small>
+            <button type="button" style={{...inp,marginTop:10}} onClick={()=>router.push('/leo?draft='+encodeURIComponent(
+              'Review My Nimue channels on '+selected.name+' (portal '+selected.tenantId+', space '+cfg.syncSpaceId+'). Explain the counts and what needs attention. Do not publish or move anything.'
+            ))}>Ask Leo about this space →</button>
+          </details>
           <strong>3 · Review sync and email</strong>
           <small>New photos go to {selected.name} even while you browse another portal. Private channels can still have other members. Uploaded files may be accessible by direct link.</small>
-          <label>AI Bus email
+          <label>My Nimue email
             <select value={digest} style={inp} onChange={e=>void changeDigest(e.target.value)}>
               <option disabled value="">Choose email frequency</option>
               <option value="digest">Daily digest</option><option value="mentions">Mentions</option>
@@ -665,7 +685,7 @@ export default function CameraSyncPage() {
           )}
         </div>
 
-        {/* Screenshots Folder & Channel (AI Bus) */}
+        {/* Screenshots Folder & Channel (My Nimue) */}
         {cfg.syncScreenshots && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div>
