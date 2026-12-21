@@ -40,6 +40,10 @@ export function NetworkDesk({origin}:{origin:string}){
     return ()=>{clearInterval(check);c.abort();document.removeEventListener('visibilitychange',refresh);window.removeEventListener('nimue:portal',clear)}
   },[origin,revision,expanded])
   return <div style={{borderTop:'1px solid #34455c',marginTop:6}}>
+    <div style={{display:'flex',gap:18,flexWrap:'wrap'}}>
+      <button type="button" style={action} onClick={()=>void browse(origin+'/community')}>Public Community ↗</button>
+      <button type="button" style={action} onClick={()=>void browse(origin+'/learn')}>Learn ↗</button>
+    </div>
     {desk&&<div style={{background:'#192e40',borderRadius:10,padding:14,marginTop:12}}>
       <strong>Creator desk</strong>
       <div style={{fontSize:13,marginTop:5}}>{desk.provider} · {desk.designs} live · {desk.drafts} drafts · {desk.orders} orders{desk.printifyMode && <div>Printify · {desk.printifyMode}</div>}</div>
