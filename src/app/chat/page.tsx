@@ -21,7 +21,8 @@ import { ChatMarkdown } from '@/components/ChatMarkdown'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { isChannelPinnedToHome, togglePinChannelToHome } from '@/lib/switchboard'
 import { useDictation, useSpeech } from '@/lib/speech'
-import { apiFetch } from '@/lib/payload-client'
+import { PrimerCard } from '@/components/PrimerPanel'
+import { apiFetch, getCurrentEnterprise, getAuthToken } from '@/lib/payload-client'
 
 
 function ChatSkeleton() {
@@ -862,6 +863,13 @@ function ChatInner() {
         })}
         {err && <div style={{ fontSize: '0.72rem', color: 'var(--lcars-red)' }}>{err}</div>}
       </div>
+
+      {meId && channelSlug === 'dm-'+meId+'-leo' && (() => {
+        const origin = new URL(getCurrentEnterprise().baseUrl).origin
+        const question = [...msgs].reverse().find(m=>m.authorId===meId && !m.isAgent)?.text || ''
+        return <PrimerCard space={spaceId} channel={channelSlug} user={meId} question={question}
+          origin={origin} token={()=>new URL(getCurrentEnterprise().baseUrl).origin===origin?getAuthToken():null} />
+      })()}
 
       {newCount > 0 && (
         <button

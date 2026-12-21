@@ -181,3 +181,7 @@ The manager-only Creator desk links to the portal’s private Printify cost revi
 ## Guardian Phase Twenty-Three
 
 Connected managers can request a delivery summary on demand in the Creator desk. The versioned response contains checked, unresolved and nonpositive draft counts. No private unit prices are needed in the mobile view. Open the web worksheet for details. Switching portals, backgrounding or signing out invalidates the summary. BlueStacks QA builds use a separate package. Play distribution stays on hold.
+
+## Guardian Phase Twenty-Four
+
+In your own Leo DM ask "Compare Printify shipping and margins on my drafts." Choose **Try a different price** to open a private, read-only estimate. Pick a draft and a US rate, then try a price. Close the panel to discard the preview. Requires current portal manager access and Core's delivery-price v1 response. The card clears when switching portals or leaving the app. The QA application is separate from Google Play.
