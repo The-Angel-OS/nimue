@@ -185,3 +185,7 @@ Connected managers can request a delivery summary on demand in the Creator desk.
 ## Guardian Phase Twenty-Four
 
 In your own Leo DM ask "Compare Printify shipping and margins on my drafts." Choose **Try a different price** to open a private, read-only estimate. Pick a draft and a US rate, then try a price. Close the panel to discard the preview. Requires current portal manager access and Core's delivery-price v1 response. The card clears when switching portals or leaving the app. The QA application is separate from Google Play.
+
+## Guardian Phase Twenty-Five
+
+In the portal you sync to, open your own Leo DM and ask "Leo, show me yesterday." Choose **Show my photos**. Synced labels indicate a server timestamp when the original capture date is missing. The photo day card uses the device time zone and loads eight previews at a time. Select up to 20 across pages, then explicitly create a new draft. Only eligible creators can save. No image goes into the question. Close or switch portals to clear the selection. The Android QA package is independent of closed Alpha.
