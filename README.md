@@ -156,3 +156,8 @@ Released under the **[MIT License](LICENSE)** — fork it, self-host it, or conn
 Build 209 · The flagship engineering desk opens public issue details on GitHub. Patch review still requires a separate signed-in browser. Empty queues and missing priority lists have distinct messages.
 
 Build 210 (1.3.10) · Across the portals shows public stories without switching portals. Portal managers see catalog and order counts. Private results clear on backgrounding and account or portal changes. The catalog opens in an authenticated browser.
+
+
+## Guardian XVIII · Portal activity
+
+The Home briefing distinguishes the browsing portal from the Camera Sync destination. The ribbon follows the active portal. Personal activity comes from an authenticated, uncached request. Ask Leo opens a draft for review. Switching portals never changes the sync target. No Alpha release.
