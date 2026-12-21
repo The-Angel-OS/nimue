@@ -147,13 +147,13 @@ export function PortalRibbon({ backHref, backLabel, onBack, hideHome }: PortalRi
         paddingTop: 'env(safe-area-inset-top)',
         background: 'linear-gradient(to bottom, rgba(10,10,20,0.97), rgba(10,10,20,0.88))',
         backdropFilter: 'blur(8px)',
-        borderBottom: '1px solid rgba(153,204,255,0.10)',
+        borderBottom: '2px solid hsl('+hue+' 78% 72%)',
       }}
     >
       {/* LCARS accent bars — below Android status tray */}
       <div style={{ display: 'flex', gap: 4, padding: '0 8px' }}>
         <div style={{ width: 64, height: 10, borderRadius: '0 0 0 10px', background: 'var(--lcars-amber)' }} />
-        <div style={{ flex: 1, height: 10, background: 'rgba(245,166,35,0.10)' }} />
+        <div style={{ flex: 1, height: 10, background: 'hsl('+hue+' 65% 55% / 0.45)' }} />
         <div style={{ width: 28, height: 10, background: 'var(--lcars-blue-deep)' }} />
         <div style={{ width: 44, height: 10, borderRadius: '0 0 10px 0', background: 'var(--lcars-lavender)' }} />
       </div>
