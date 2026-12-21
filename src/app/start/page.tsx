@@ -50,7 +50,7 @@ export default function StartPortalPage() {
     setAuthBusy(true)
     setErr(null)
     try {
-      await startGoogleLogin(false)
+      await startGoogleLogin(true)
       setAuthed(true)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
