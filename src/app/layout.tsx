@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Orbitron, Rajdhani } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 import ToastHost from '@/components/ToastHost'
 import EscalationWatch from '@/components/EscalationWatch'
@@ -10,9 +10,22 @@ import CameraRecovery from '@/components/CameraRecovery'
 // bundle. Geist Sans is the body/chrome font to MATCH Core (Core uses Geist via
 // geist/font); Orbitron stays the LCARS heading face (matches Core's reader),
 // Rajdhani is kept available for any reader styling that still references it.
-const geist = Geist({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-geist-sans', display: 'swap' })
-const orbitron = Orbitron({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-orbitron', display: 'swap' })
-const rajdhani = Rajdhani({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-rajdhani', display: 'swap' })
+const geist = localFont({ src: [
+  {path: './fonts/geist-latin-400-normal.woff2', weight: '400', style: 'normal'},
+  {path: './fonts/geist-latin-500-normal.woff2', weight: '500', style: 'normal'},
+  {path: './fonts/geist-latin-600-normal.woff2', weight: '600', style: 'normal'},
+  {path: './fonts/geist-latin-700-normal.woff2', weight: '700', style: 'normal'}
+], variable: '--font-geist-sans', display: 'swap' })
+const orbitron = localFont({ src: [
+  {path: './fonts/orbitron-latin-500-normal.woff2', weight: '500', style: 'normal'},
+  {path: './fonts/orbitron-latin-700-normal.woff2', weight: '700', style: 'normal'}
+], variable: '--font-orbitron', display: 'swap' })
+const rajdhani = localFont({ src: [
+  {path: './fonts/rajdhani-latin-400-normal.woff2', weight: '400', style: 'normal'},
+  {path: './fonts/rajdhani-latin-500-normal.woff2', weight: '500', style: 'normal'},
+  {path: './fonts/rajdhani-latin-600-normal.woff2', weight: '600', style: 'normal'},
+  {path: './fonts/rajdhani-latin-700-normal.woff2', weight: '700', style: 'normal'}
+], variable: '--font-rajdhani', display: 'swap' })
 
 export const metadata: Metadata = {
   title: 'Nimue',

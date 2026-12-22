@@ -189,3 +189,11 @@ In your own Leo DM ask "Compare Printify shipping and margins on my drafts." Cho
 ## Guardian Phase Twenty-Five
 
 In the portal you sync to, open your own Leo DM and ask "Leo, show me yesterday." Choose **Show my photos**. Synced labels indicate a server timestamp when the original capture date is missing. The photo day card uses the device time zone and loads eight previews at a time. Select up to 20 across pages, then explicitly create a new draft. Only eligible creators can save. No image goes into the question. Close or switch portals to clear the selection. The Android QA package is independent of closed Alpha.
+
+## Guardian Phase Twenty-Six
+
+In your personal Leo conversation on the sync portal, ask "Show my journal for yesterday." Select Show my photos, pick images and edit the order, introduction, stops or optional YouTube link. "Move photo 2 to 1" works in the local Edit request field. Create draft is the only save action. Refinements create new drafts and preserve earlier copies.
+
+Google sign-in now requests an account choice. The isolated BlueStacks QA build needs the standard auth intent filter. Choose Nimue QA just once in Android when testing that build. Do not set the test build as the default.
+
+The app bundles Latin WOFF2 files for Geist, Orbitron and Rajdhani from @fontsource packages at 5.3.1. The licenses are alongside the fonts in src/app/fonts. No Google Fonts request is needed during Next compilation.

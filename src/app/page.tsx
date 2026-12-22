@@ -102,7 +102,7 @@ export default function BridgePage() {
         import('@/lib/auth'),
         import('@/lib/oauth'),
       ])
-      await startGoogleLogin()
+      await startGoogleLogin(true)
       await getMe().catch(() => null)
       await ensureGuardianAngel().catch(() => null)
       // Land on the home hub (this page, authed), NOT straight into the Leo DM.

@@ -147,7 +147,7 @@ export default function LoginPage() {
     setBusy(true)
     setErr(null)
     try {
-      await startGoogleLogin()
+      await startGoogleLogin(true)
       setMe(await getMe().catch(() => null))
       // Magnetic anchor: ensure their home guardian angel exists before they land.
       await ensureGuardianAngel().catch(() => null)
@@ -210,7 +210,7 @@ export default function LoginPage() {
       style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0.8rem', borderRadius: 999, border: '1px solid rgba(153,204,255,0.3)', background: 'rgba(17,17,34,0.6)', color: '#e8ecff', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', cursor: busy ? 'wait' : 'pointer' }}
     >
       <span style={{ fontSize: '0.95rem' }} aria-hidden>G</span>
-      CONTINUE WITH GOOGLE
+      CHOOSE GOOGLE ACCOUNT
     </button>
   )
 
