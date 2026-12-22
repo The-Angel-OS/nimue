@@ -375,3 +375,7 @@ Open Browse or a story for the active portal shop and My orders & tracking. The 
 ## Guardian 37
 
 Ask Leo to Compare shipping in a private conversation. In Buyer preview choose a sample city to see available delivery services and the estimated amount left at the trial price. No listing changes or shipments occur.
+
+## Phase 38 · Closed Alpha candidate 211 (1.3.11)
+
+Ask Leo privately to Compare shipping. Choose a sample city and preview shop-paid, buyer-paid or capped shipping. Rehearse tracking steps through simulated events only. The preview never saves a rate or submits an order.
