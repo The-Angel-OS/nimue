@@ -371,3 +371,7 @@ In your private Leo conversation, ask to show the merchant desk. Portal managers
 ## Guardian 36
 
 Open Browse or a story for the active portal shop and My orders & tracking. The portal opens in a browser and may require sign-in. In private Leo chat, ask to propose draft prices. Approval saves a review only. Sample destination shipping requires provider access.
+
+## Guardian 37
+
+Ask Leo to Compare shipping in a private conversation. In Buyer preview choose a sample city to see available delivery services and the estimated amount left at the trial price. No listing changes or shipments occur.

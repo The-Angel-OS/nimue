@@ -36,6 +36,13 @@ type Basket = {
 }
 type Result = {
   baskets?: Basket[]
+  delivery?: {
+    product: number
+    proposal: string
+    code: 'dc' | 'ny'
+    checked: string
+    options: { id: string; label: string; cents: number }[]
+  }
   site: number
   owner: number
   policy: Policy | null
@@ -78,7 +85,7 @@ export function MerchantDesk({
     }
   }, [])
   async function run(
-    action: 'load' | 'save' | 'confirm' | 'rehearse' | 'approve' | 'quote',
+    action: 'load' | 'save' | 'confirm' | 'rehearse' | 'approve' | 'quote' | 'reconcile',
     policy?: Policy,
     basket?: Basket,
     destination?: 'dc' | 'ny',
@@ -183,6 +190,16 @@ export function MerchantDesk({
             Portal #{data.site} ·{' '}
             {data.policy ? 'Target ' + usd(data.policy.target) + ' per order' : 'No saved policy'}
           </p>
+          {data.baskets?.some((b) => b.key) && !token && !origin && (
+            <button
+              type="button"
+              style={input}
+              disabled={status === 'Checking…'}
+              onClick={() => run('reconcile')}
+            >
+              Compare Printify orders · read only
+            </button>
+          )}
           {data.confirm && (
             <button type="button" style={input} onClick={() => run('confirm')}>
               Confirm {data.confirm}
@@ -274,9 +291,11 @@ export function MerchantDesk({
                 </summary>
                 <h3>Order summary</h3>
                 <p>{b.title} × 1</p>
-                <p>Standard US shipping included · Tax excluded</p>
+                <p>Trial price includes shipping · Tax excluded</p>
                 <strong>Test total {usd(b.amount)}</strong>
-                <p>No real payment or shipment. Use a sample address to check rates.</p>
+                <p>
+                  No real payment or shipment. Compare shipping to a public sample address below.
+                </p>
                 {b.proposal && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {(['dc', 'ny'] as const).map((code) => (
@@ -308,8 +327,50 @@ export function MerchantDesk({
                     </button>
                   </>
                 )}
-                {status.includes('#' + b.id + ' ·') && <p role="note">{status}</p>}
               </details>
+              {status.startsWith('#' + b.id + ' ·') && <p role="note">{status}</p>}
+              {data.delivery?.product === b.id &&
+                data.delivery.proposal === b.proposal &&
+                status !== 'Checking…' && (
+                  <section aria-label="Shipping comparison" style={{ marginTop: 12 }}>
+                    <strong>
+                      Printify ·{' '}
+                      {data.delivery.code === 'dc' ? 'Washington DC 20500' : 'New York NY 10018'}
+                    </strong>
+                    <p>
+                      One shirt at {usd(b.amount)} ·{' '}
+                      {new Date(data.delivery.checked).toLocaleTimeString()}
+                    </p>
+                    <table style={{ width: '100%', fontSize: 14, textAlign: 'right' }}>
+                      <thead>
+                        <tr>
+                          <th style={{ textAlign: 'left' }}>Service</th>
+                          <th>Shipping</th>
+                          <th>Left before tax</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.delivery.options.map((rate) => {
+                          const left = b.left + b.shipping - rate.cents
+                          return (
+                            <tr key={rate.id}>
+                              <th style={{ textAlign: 'left' }}>{rate.label}</th>
+                              <td>{usd(rate.cents)}</td>
+                              <td>
+                                {usd(left)}
+                                {left < b.terms.target ? ' · below target' : ''}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                    <p>
+                      Sample rates only. The proposal still budgets {usd(b.shipping)} for shipping.
+                      No delivery selected.
+                    </p>
+                  </section>
+                )}
             </details>
           ))}
           {data.lines.map((line, i) => (
