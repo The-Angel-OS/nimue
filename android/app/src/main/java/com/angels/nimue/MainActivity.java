@@ -31,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Register local plugins BEFORE super.onCreate() so the bridge picks them up.
+        registerPlugin(MileageFilePlugin.class);
         registerPlugin(AudioModePlugin.class);
         registerPlugin(CameraSyncPlugin.class);
         registerPlugin(VideoComposerPlugin.class);
@@ -42,6 +43,15 @@ public class MainActivity extends BridgeActivity {
         this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
 
         this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                if ("https://localhost".equals(origin) || "https://localhost/".equals(origin)) {
+                    super.onGeolocationPermissionsShowPrompt(origin, callback);
+                } else {
+                    callback.invoke(origin, false, false);
+                }
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> handleWebPermission(request));
