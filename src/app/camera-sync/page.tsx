@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import {TripBook} from '@/components/TripBook'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { getAuthToken, setCurrentEnterprise } from '@/lib/payload-client'
 import {
@@ -320,6 +321,7 @@ export default function CameraSyncPage() {
         </p>
       </header>
 
+      {selected&&<TripBook origin={selected.baseUrl.replace(/\/$/,'')} token={getAuthToken} expectedSite={Number(selected.tenantId)}/>}
       {/* Zero-Portal Onboarding Gate */}
       {needsOwnPortal && (
         <section

@@ -197,3 +197,9 @@ In your personal Leo conversation on the sync portal, ask "Show my journal for y
 Google sign-in now requests an account choice. The isolated BlueStacks QA build needs the standard auth intent filter. Choose Nimue QA just once in Android when testing that build. Do not set the test build as the default.
 
 The app bundles Latin WOFF2 files for Geist, Orbitron and Rajdhani from @fontsource packages at 5.3.1. The licenses are alongside the fonts in src/app/fonts. No Google Fonts request is needed during Next compilation.
+
+## Guardian Phase Twenty-Seven
+
+Open Camera Sync on your owned portal or ask your personal Leo DM "Show my mileage for today." Open Journeys & verified videos. Enter a label and start and end odometer readings. The portal stores the private record only after Record journey. It uses miles to one decimal place. No location permission is requested.
+
+After checking playback in Video Stitch, choose the journal day and Link to my journal. Confirm the date and sync hostname before saving. Only the video ID and title accompany the date. Old device-wide history is never automatically imported. The journal does not authorize local cleanup. See Core's Phase Twenty-Seven guide for database setup and the editing vocabulary.
