@@ -1,4 +1,12 @@
-import { journeyKey, vehicleOf, suffix } from './road'
+import {
+  isSlot,
+  type Report,
+  type Review,
+  type Vehicle,
+  journeyKey,
+  vehicleOf,
+  suffix,
+} from './road'
 export { miles } from './road'
 export type Entry = {
   key: string
@@ -14,6 +22,9 @@ export type Book = {
   rows: Entry[]
   today: number
   month: number
+  profiles?: Partial<Record<Vehicle, string>>
+  report?: Report[]
+  review?: Review[]
 }
 export function odometer(raw: unknown) {
   if (typeof raw !== 'string' || !/^\d{1,7}(?:[.,]\d)?$/.test(raw.trim())) return null
@@ -36,15 +47,9 @@ export function entry(input: unknown): Entry | null {
     typeof b.video === 'string' &&
     /^[\w-]{11}$/.test(b.video)
   )
-    return {
-      key: 'v-' + b.video,
-      label,
-      video: b.video,
-      start: null,
-      end: null,
-    }
+    return { key: 'v-' + b.video, label, video: b.video, start: null, end: null }
   const v = b.vehicle === undefined ? 'none' : b.vehicle
-  if (v !== 'van' && v !== 'escape' && v !== 'none') return null
+  if (!isSlot(v)) return null
   if (b.action === 'gps') {
     const { tenths, id } = b
     if (
@@ -56,25 +61,13 @@ export function entry(input: unknown): Entry | null {
       !/^[a-f0-9]{32}$/.test(id)
     )
       return null
-    return {
-      key: 'g-' + id + suffix(v),
-      label,
-      start: 0,
-      end: tenths,
-      video: null,
-    }
+    return { key: 'g-' + id + suffix(v), label, start: 0, end: tenths, video: null }
   }
   const start = odometer(b.start),
     end = odometer(b.end)
   if (b.action !== 'trip' || start === null || end === null || end <= start || end - start > 30000)
     return null
-  return {
-    key: 't-' + start + '-' + end + suffix(v),
-    label,
-    start,
-    end,
-    video: null,
-  }
+  return { key: 't-' + start + '-' + end + suffix(v), label, start, end, video: null }
 }
 
 export function decodeBook(raw: unknown, day: string): Book {
