@@ -80,9 +80,9 @@ export function MorningBrief({ origin, space }: { origin: string; space: number 
         {miles(data.tenths)} mi · {data.videos} linked videos
       </p>
       {tasks.length > 0 ? (
-        <small>Suggested quests · linked by day only</small>
+        <small>Suggested quests · linked by day only. Manage in the journal.</small>
       ) : (
-        <small>No matching activity yesterday. Start with your odometer.</small>
+        <small>Caught up. Open the journal to review quest history.</small>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
         {data.receipts > 0 && (
@@ -107,6 +107,7 @@ export function MorningBrief({ origin, space }: { origin: string; space: number 
       </div>
       {open && (
         <TripBook
+          onBrief={set}
           origin={origin}
           day={day}
           token={() =>
