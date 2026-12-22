@@ -7,9 +7,13 @@ import { getCameraSyncConfig } from '@/lib/cameraSync'
 
 type Pulse = { space: number | null; entries: number; review: number; latest: string | null }
 export default function PortalBriefing() {
-  const [card, set] = useState<{ name: string; host: string; sync: string; pulse?: Pulse } | null>(
-    null,
-  )
+  const [card, set] = useState<{
+    name: string
+    host: string
+    sync: string
+    pulse?: Pulse
+    conflict?: boolean
+  } | null>(null)
   useEffect(() => {
     let controller: AbortController | undefined
     function refresh() {
@@ -38,6 +42,15 @@ export default function PortalBriefing() {
         cache: 'no-store',
       })
         .then(async (response) => {
+          if (
+            response.status === 409 &&
+            !active.signal.aborted &&
+            jwt === getAuthToken() &&
+            current.baseUrl === getCurrentEnterprise().baseUrl
+          ) {
+            set({ ...info, conflict: true })
+            return
+          }
           if (!response.ok) return
           const pulse = await response.json()
           if (
@@ -77,14 +90,16 @@ export default function PortalBriefing() {
         Browsing {card.name} · Switch →
       </Link>
       <p style={{ margin: '6px 0' }}>
-        {card.pulse?.space
-          ? card.pulse.entries +
-            ' synced here in 24h · ' +
-            card.pulse.review +
-            ' need ownership review'
-          : card.pulse
-            ? 'No personal sync space here yet.'
-            : 'Personal activity unavailable.'}
+        {card.conflict
+          ? 'My Nimue needs a membership review. Personal activity is hidden until the space is private to you again.'
+          : card.pulse?.space
+            ? card.pulse.entries +
+              ' synced here in 24h · ' +
+              card.pulse.review +
+              ' need ownership review'
+            : card.pulse
+              ? 'No personal sync space here yet.'
+              : 'Personal activity unavailable.'}
       </p>
       <Link href="/camera-sync" style={{ color: accent }}>
         {card.sync} →
