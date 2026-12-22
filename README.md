@@ -363,3 +363,7 @@ In the photo editor, open the log with empty stops and video. Preview brings in 
 
 
 After checking playback in Video Stitch, choose the journal day and Link to my journal. Confirm the date and sync hostname before saving. Only the video ID and title accompany the date. Old device-wide history is never automatically imported. The journal does not authorize local cleanup. See Core's Phase Twenty-Seven guide for database setup and the editing vocabulary.
+
+## Guardian 35
+
+In your private Leo conversation, ask to show the merchant desk. Portal managers can expand Review checkout to inspect a one-item price, shipping, processing and reserves. Example targets are labeled. Sandbox payments and refunds are limited to platform administrators on the Core web dashboard.
