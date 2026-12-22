@@ -2,6 +2,8 @@
   <img src="src/app/icon.png" alt="Nimue — The Angel OS Android Companion" width="110" />
 </p>
 
+Android 212 · Update through Google Play to keep existing data. Build 211 could close before sign-in because an empty server URL bypassed the bundled origin. For releases, unset CAP_SERVER_URL, rebuild the static export, sync Android and run ./gradlew :app:checkBundledOrigin from android. Both CI and the release build check the synced assets.
+
 Guardian XVII · Camera Sync prepares a private My Nimue space for the signed-in owner on one selected portal. Changing portals pauses sync and starts from new photos. Updating the same destination keeps its checkpoint. The suitcase preview shows per-channel counts only. Ask Leo opens the existing DM with an editable draft. No Play release.
 
 Guardian XVI · Open the current portal’s public Community board or Learn guide from Network Desk. Browser links carry no Nimue token. Sign in on the web to contribute. My Nimue personal sync spaces and the suitcase transfer are proposals. Sync destinations have not changed.

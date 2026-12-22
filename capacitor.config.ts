@@ -8,14 +8,17 @@
  */
 type CapacitorConfigShape = Record<string, unknown>
 
+// An empty server.url prevents Capacitor from initializing its local origin.
+const devUrl = process.env.CAP_SERVER_URL?.trim()
+
 const config: CapacitorConfigShape = {
   appId: 'com.angels.nimue',
   appName: 'Nimue',
   webDir: 'out',
   backgroundColor: '#0a0a14',
   server: {
-    url: process.env.CAP_SERVER_URL,
-    cleartext: !!process.env.CAP_SERVER_URL,
+    ...(devUrl ? { url: devUrl } : {}),
+    cleartext: !!devUrl,
     androidScheme: 'https',
   },
   android: {

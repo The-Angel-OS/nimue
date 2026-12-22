@@ -15,8 +15,8 @@ android {
         applicationId "com.angels.nimue"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 211
-        versionName "1.3.11"
+        versionCode 212
+        versionName "1.3.12"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -77,3 +77,19 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Check the synced assets as well as the TypeScript config. Stale dev assets
+// and even an empty server.url must never reach a Play release.
+def checkBundledOrigin = tasks.register("checkBundledOrigin") {
+    def configFile = file('src/main/assets/capacitor.config.json')
+    inputs.file(configFile)
+    doLast {
+        def server = new groovy.json.JsonSlurper().parse(configFile).server
+        if (!(server instanceof Map) || server.containsKey('url') ||
+                server.androidScheme != 'https' || server.cleartext != false ||
+                (server.containsKey('hostname') && server.hostname != 'localhost')) {
+            throw new GradleException("Release requires bundled https://localhost. Unset CAP_SERVER_URL and sync Android.")
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkBundledOrigin) }
