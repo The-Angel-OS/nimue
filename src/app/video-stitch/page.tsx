@@ -18,6 +18,7 @@ import {
   type PickedVideoClip,
 } from '@/lib/videoComposer'
 
+import {StitchJournal} from '@/components/StitchJournal'
 import {dailyDraft,localDay,cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
 
 export default function VideoStitchPage() {
@@ -1084,6 +1085,7 @@ function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(row
           <input type="date" style={inputStyle} value={day} onChange={e=>setDay(e.target.value)}/>
         </label>
         <small>Starts with the export date. Check the day and active portal. Review the YouTube link in Leo before sending.</small>
+        <StitchJournal day={day} archive={row.archive}/>
         {draft && <a style={{...actionStyle,textAlign:'center'}} href={'/leo?draft='+encodeURIComponent(draft)}>Draft this day with Leo</a>}
       </>}
       {row.archive && !row.trashedAt && <>
