@@ -2,6 +2,8 @@
   <img src="src/app/icon.png" alt="Nimue — The Angel OS Android Companion" width="110" />
 </p>
 
+Phase 41 · Open Reports on Home for collapsible portal and Guardian briefings. Tap Reports again to return. In private Leo chat, Plan a room lets portal managers check and confirm room time with setup and cleanup. Provider appointments and event registrations stay separate. These changes follow Alpha 212.
+
 Phase 40 · In private Leo chat, try Plan a booking, Plan a room or Plan an event. The local time calculator does not check availability or reserve space. Staged for a later build after the 212 hotfix.
 
 Android 212 · Update through Google Play to keep existing data. Build 211 could close before sign-in because an empty server URL bypassed the bundled origin. For releases, unset CAP_SERVER_URL, rebuild the static export, sync Android and run ./gradlew :app:checkBundledOrigin from android. Both CI and the release build check the synced assets.
