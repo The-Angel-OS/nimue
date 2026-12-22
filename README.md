@@ -367,3 +367,7 @@ After checking playback in Video Stitch, choose the journal day and Link to my j
 ## Guardian 35
 
 In your private Leo conversation, ask to show the merchant desk. Portal managers can expand Review checkout to inspect a one-item price, shipping, processing and reserves. Example targets are labeled. Sandbox payments and refunds are limited to platform administrators on the Core web dashboard.
+
+## Guardian 36
+
+Open Browse or a story for the active portal shop and My orders & tracking. The portal opens in a browser and may require sign-in. In private Leo chat, ask to propose draft prices. Approval saves a review only. Sample destination shipping requires provider access.

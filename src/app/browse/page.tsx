@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { listSpaces, getCurrentEnterprise } from '@/lib/payload-client'
 import { listChannels, type Channel } from '@/lib/channels'
+import {PortalStore} from '@/components/StoryShop'
 import { PortalRibbon } from '@/components/PortalRibbon'
 
 const railTop = (
@@ -91,6 +92,7 @@ export default function BrowsePage() {
           {entName}
         </p>
       </header>
+      <PortalStore/>
 
       {/* Space selector (Discord-style server dropdown) */}
       <button
