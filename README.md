@@ -379,3 +379,7 @@ Ask Leo to Compare shipping in a private conversation. In Buyer preview choose a
 ## Phase 38 · Closed Alpha candidate 211 (1.3.11)
 
 Ask Leo privately to Compare shipping. Choose a sample city and preview shop-paid, buyer-paid or capped shipping. Rehearse tracking steps through simulated events only. The preview never saves a rate or submits an order.
+
+## Phase 39 · Personal shipping previews
+
+Ask Leo privately to Diagnose my shop. Open the merchant desk and check the suggested next steps. Save my preview preference remembers your shipping split for this portal across sessions. Only a new sample quote uses it. Checkout and supplier orders stay unchanged. Requires Phase 39 Core and client.
