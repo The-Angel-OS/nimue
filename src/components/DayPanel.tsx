@@ -106,7 +106,11 @@ export function DayPanel({ intent, space, channel, origin, token }: Props) {
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           page: next,
           ...(save
-            ? { action: 'draft', ids, journal: { story: readStory(story), order: ids } }
+            ? {
+                action: 'draft',
+                ids,
+                journal: { story: readStory(story), order: ids },
+              }
             : { action: 'view', journal: true }),
         }),
       })
@@ -138,7 +142,12 @@ export function DayPanel({ intent, space, channel, origin, token }: Props) {
       }
     }
   }
-  const row = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' as const }
+  const row = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap' as const,
+  }
   return (
     <section
       aria-label="My Nimue photo day"
@@ -215,6 +224,11 @@ export function DayPanel({ intent, space, channel, origin, token }: Props) {
             day={date}
             origin={origin}
             token={token}
+            useOutline={
+              data.canDraft && !story.video && !story.stops.length
+                ? (plan) => change({ ...story, ...plan })
+                : undefined
+            }
             useVideo={data.canDraft ? (url) => change({ ...story, video: url }) : undefined}
             useStop={
               data.canDraft && story.stops.length < 12
