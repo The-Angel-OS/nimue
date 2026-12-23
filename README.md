@@ -405,3 +405,7 @@ In a private chat with Leo, enter “Plan a service” and select a date and dur
 For a recurring room, enter “Plan a room” or open Dashboard → Bookings & Rooms. Load the schedule, select Space, choose a room, and set Repeat for two to twelve weekly dates. Review each occupied interval, including setup and cleanup. The planner uses the device time zone and preserves local start time across daylight saving changes. A skipped or ambiguous start needs another time.
 
 A preview lasts five minutes and holds nothing. Confirmation saves all dates together. If any date conflicts, no dates are saved. Adjust the time, room or number of dates and check again. Release individual dates from the dashboard. Linked appointments and events stay single. Reserving a room does not book a provider, register attendees or collect payment.
+
+## Phase 45 · Coordinated planning
+
+In private chat with Leo, open Tools → Plan a service without sending a message, find provider times and choose Compare rooms. Verify local time, seats and setup before checking a room. Provider bookings stay separate. Managers change recurring dates on the web dashboard.
