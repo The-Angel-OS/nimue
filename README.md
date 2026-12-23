@@ -393,3 +393,7 @@ Ask Leo privately to Diagnose my shop. Open the merchant desk and check the sugg
 ## Phase 42 · Weekly room planning
 
 Build 213 (1.3.13) adds a weekly room view, linked services and events, and alternative openings. On Home, tap Reports again to close it, or press Escape from inside the Reports panel. This is a release candidate.
+
+## Phase 43 · Room capacity
+
+In your private conversation with Leo, try “Plan a room for 80 people tomorrow at 6 pm for 90 minutes”. You can also use today or a future YYYY-MM-DD date, a 12-hour time with am or pm, and a duration in whole minutes or hours. Without a duration the plan starts at one hour. Check the displayed device time zone. For an ambiguous or invalid time, use “Plan a room” and choose an unambiguous time manually.
