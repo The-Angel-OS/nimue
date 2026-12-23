@@ -1,14 +1,15 @@
 'use client'
 
 /**
- * HomeAppletStage — 5-Tab LCARS Home Applet Strip for Nimue.
+ * HomeAppletStage —  LCARS Home Applet Strip for Nimue.
  *
  * Tabs:
  *   1. `nimue`    — Instant streaming Voice + Text Guardian Angel (askLeoStream)
  *   2. `channels` — 1-tap grid of the active portal's Spaces channels (zero detours)
  *   3. `media`    — Role-aware latest media feed for the active portal
  *   4. `bread`    — Daily Bread verse & 1-tap jump into Bible Reader 2.0
- *   5. `ops`      — Owner-only (tenant_admin / super_admin): 7-day Site Log
+ *   5. `reports`  — portal and Guardian briefings on demand
+ *   6. `ops`      — Owner-only (tenant_admin / super_admin): 7-day Site Log
  *                   traffic spark-bars + recent unresolved Application Logs
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -30,7 +31,10 @@ import {
 import { listImagesPage, type MediaImage } from '@/lib/media'
 import { apiFetch } from '@/lib/payload-client'
 
-type AppletTab = 'nimue' | 'channels' | 'media' | 'bread' | 'ops'
+import PortalBriefing from './PortalBriefing'
+import { GuardianPulse } from './GuardianPulse'
+
+type AppletTab = 'reports' | 'nimue' | 'channels' | 'media' | 'bread' | 'ops'
 
 interface TrafficDay {
   label: string
@@ -290,6 +294,7 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
     { id: 'channels', label: '💬 CHANNELS' },
     { id: 'media', label: '📷 MEDIA' },
     { id: 'bread', label: '📖 BREAD' },
+    { id: 'reports', label: '📋 REPORTS' },
     ...(isOwner ? [{ id: 'ops' as const, label: '📊 OPS' }] : []),
   ]
 
@@ -305,7 +310,7 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
         gap: 10,
       }}
     >
-      {/* 5-Tab Applet Strip */}
+      {/*  Applet Strip */}
       <div
         role="tablist"
         aria-label="Home applets"
@@ -324,7 +329,9 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setTab(t.id)}
+              aria-controls="home-applet"
+              id={'applet-' + t.id}
+              onClick={() => setTab(active && t.id === 'reports' ? 'nimue' : t.id)}
               style={{
                 padding: '0.42rem 0.68rem',
                 borderRadius: 999,
@@ -344,7 +351,7 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
       </div>
 
       {/* Focused Applet Pane */}
-      <div
+      <div id="home-applet" role="tabpanel" aria-labelledby={'applet-' + tab}
         style={{
           minHeight: 220,
           borderRadius: 16,
@@ -357,6 +364,22 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
           gap: 10,
         }}
       >
+        {tab === 'reports' && (
+          <>
+            <button type="button" onClick={() => { setTab('nimue'); document.getElementById('applet-nimue')?.focus() }}
+              style={{ alignSelf:'flex-end', minHeight:44, padding:'0 12px', background:'transparent', color:'var(--lcars-amber)', border:0 }}>
+              Collapse reports ↑
+            </button>
+            <details open>
+              <summary style={{cursor:'pointer', padding:'12px 0'}}>Portal &amp; Camera Sync</summary>
+              <PortalBriefing />
+            </details>
+            <details>
+              <summary style={{cursor:'pointer', padding:'12px 0'}}>Guardian &amp; network</summary>
+              <GuardianPulse />
+            </details>
+          </>
+        )}
         {/* ── TAB 1: NIMUE VOICE + STREAMING TEXT ── */}
         {tab === 'nimue' && (
           <>

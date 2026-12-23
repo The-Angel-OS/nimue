@@ -5,8 +5,6 @@ import Link from 'next/link'
 import { StarfleetSacredSVG } from '@/components/StarfleetSacredSVG'
 import { HomeAppletStage } from '@/components/HomeAppletStage'
 import { SwitchboardMenu } from '@/components/SwitchboardMenu'
-import PortalBriefing from '@/components/PortalBriefing'
-import { GuardianPulse } from '@/components/GuardianPulse'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { LanguageChooser } from '@/components/LanguageChooser'
 import { IntroSequence } from '@/components/IntroSequence'
@@ -283,11 +281,9 @@ export default function BridgePage() {
       {/* Safe-area-aware top chrome: LCARS bars below the tray + current-portal readout. */}
       <PortalRibbon />
 
-      {/* 5-Tab Home Applet Strip: Nimue (streaming voice/text), 1-Tap Channels,
+      {/* Home applet strip with collapsible reports: Nimue (streaming voice/text), 1-Tap Channels,
           Role-Aware Media, Daily Bread, and Owner-Only Ops (Site Log + Errors). */}
       <HomeAppletStage isOwner={advanced} />
-      <PortalBriefing />
-      <GuardianPulse />
 
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1
