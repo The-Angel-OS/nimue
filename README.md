@@ -389,3 +389,7 @@ Ask Leo privately to Compare shipping. Choose a sample city and preview shop-pai
 ## Phase 39 · Personal shipping previews
 
 Ask Leo privately to Diagnose my shop. Open the merchant desk and check the suggested next steps. Save my preview preference remembers your shipping split for this portal across sessions. Only a new sample quote uses it. Checkout and supplier orders stay unchanged. Requires Phase 39 Core and client.
+
+## Phase 42 · Weekly room planning
+
+Build 213 (1.3.13) adds a weekly room view, linked services and events, and alternative openings. On Home, tap Reports again to close it, or press Escape from inside the Reports panel. This is a release candidate.

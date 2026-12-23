@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * HomeAppletStage —  LCARS Home Applet Strip for Nimue.
+ * HomeAppletStage — LCARS Home Applet Strip for Nimue.
  *
  * Tabs:
  *   1. `nimue`    — Instant streaming Voice + Text Guardian Angel (askLeoStream)
@@ -329,11 +329,20 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active?0:-1}
+              onKeyDown={e=>{
+                const index=tabs.indexOf(t)
+                const next=e.key==='ArrowRight'?(index+1)%tabs.length:e.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:-1
+                if(next<0)return
+                e.preventDefault()
+                setTab(tabs[next].id)
+                document.getElementById('applet-'+tabs[next].id)?.focus()
+              }}
               aria-controls="home-applet"
               id={'applet-' + t.id}
               onClick={() => setTab(active && t.id === 'reports' ? 'nimue' : t.id)}
               style={{
-                padding: '0.42rem 0.68rem',
+                minHeight: 44, padding: '0.42rem 0.68rem',
                 borderRadius: 999,
                 border: `1px solid ${active ? 'var(--lcars-amber)' : 'rgba(153,204,255,0.28)'}`,
                 background: active ? 'var(--lcars-amber)' : 'rgba(14,16,32,0.82)',
@@ -351,7 +360,7 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
       </div>
 
       {/* Focused Applet Pane */}
-      <div id="home-applet" role="tabpanel" aria-labelledby={'applet-' + tab}
+      <div id="home-applet" role="tabpanel" onKeyDown={e=>{if(tab==='reports'&&e.key==='Escape'){setTab('nimue');document.getElementById('applet-nimue')?.focus()}}} aria-labelledby={'applet-' + tab}
         style={{
           minHeight: 220,
           borderRadius: 16,
