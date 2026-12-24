@@ -101,6 +101,7 @@ export default function PortalBriefing() {
               ? 'No personal sync space here yet.'
               : 'Personal activity unavailable.'}
       </p>
+      {card.pulse?.space && !card.conflict && <div><a href={'https://'+card.host+'/dashboard/my-nimue#my-files'} target="_blank" rel="noopener noreferrer" style={{color:accent}}>Review files on {card.name} ↗</a></div>}
       <Link href="/camera-sync" style={{ color: accent }}>
         {card.sync} →
       </Link>

@@ -158,9 +158,11 @@ export default function PortalsPage() {
   // Apply the active filter, then group into "Your guardian angel" (personal) vs
   // "Endeavors" (businesses) — the primary distinction. The per-card badge still
   // shows which Enterprise/diocese each portal lives on.
+  const [query,search]=React.useState("")
   const groups = React.useMemo(() => {
     if (!sorted) return [] as { label: string; color: string; portals: MyPortal[] }[]
     const visible = sorted.filter((p) => {
+      if (!(p.name+" "+p.baseUrl).toLowerCase().includes(query.toLowerCase().trim())) return false
       if (filter === 'all') return true
       if (filter === 'fav') return p.baseUrl === favUrl
       return dioceseOf(p.baseUrl).label === filter
@@ -177,7 +179,7 @@ export default function PortalsPage() {
     if (endeavors.length)
       out.push({ label: 'ENDEAVORS', color: 'var(--lcars-green)', portals: endeavors })
     return out
-  }, [sorted, filter, favUrl])
+  }, [sorted, filter, favUrl, query])
 
   return (
     <main style={{ minHeight: '100dvh', padding: 'calc(3.4rem + env(safe-area-inset-top)) 1rem 2rem' }}>
@@ -327,6 +329,8 @@ export default function PortalsPage() {
         </div>
       ) : (
         <>
+          <input type="search" style={{width:'100%',minHeight:44,padding:10,background:'#101921',color:'white',borderRadius:9}} aria-label="Find a portal" placeholder="Find a portal by name or address" value={query} onChange={e=>search(e.target.value)}/>
+          <p style={{fontSize:'0.8rem'}}>Browsing {portals.find(p=>p.baseUrl===activeUrl)?.name || activeUrl}. Switching leaves Camera Sync where you set it.</p>
           {/* Filter chips — narrow to one Enterprise or just your home portal.
               Shown only when there's something to narrow (>1 Enterprise or a home set). */}
           {(dioceses.length > 1 || favUrl) && (
