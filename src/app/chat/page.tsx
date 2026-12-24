@@ -761,7 +761,7 @@ function ChatInner() {
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); setShowArcade(true); arcade.current?.showModal() }}>Arcade</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); void openChannelPicker() }}>Attach photo</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); openSwitcher() }}>Switch channel</button>
-          {meId && channelSlug === 'dm-'+meId+'-leo' && ['Plan a service','Plan a room','Plan an event'].map(label=><button key={label} type="button" style={toolStyle} onClick={()=>{tools.current?.close();choosePlan(label);setShowPlanner(true);planner.current?.showModal()}}>{label}</button>)}
+          {meId && channelSlug === 'dm-'+meId+'-leo' && ['Plan a service','Plan a room','Plan an event','Review file ownership'].map(label=><button key={label} type="button" style={toolStyle} onClick={()=>{tools.current?.close();choosePlan(label);setShowPlanner(true);planner.current?.showModal()}}>{label}</button>)}
           <Link href="/portals" style={toolStyle} onClick={()=>tools.current?.close()}>Switch portal</Link>
           <Link style={toolStyle} href="/posts">Portal posts</Link>
           <Link style={toolStyle} href="/camera-sync">Camera sync</Link>

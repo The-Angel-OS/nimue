@@ -413,3 +413,7 @@ In private chat with Leo, open Tools → Plan a service without sending a messag
 ## Phase 46 · Alpha 213 review
 
 Open a private Leo conversation → Tools → Plan a room, Plan a service or Plan an event. Verify the named portal. Try demo facility rehearses a single practice day in memory, including setup, conflicts, moves and release. Leaving clears practice data. Search Portals by name or address. Camera Sync keeps its separate destination. On Home, use Review files to open the current portal’s My Nimue inventory. A browser sign-in may be required.
+
+## Phase 47 · Next build after 213
+
+Private Leo tools include Review file ownership. Select IDs on the portal and authorize a review request. In Try demo facility use Save practice day and Resume saved day for one private practice snapshot per portal. Local edits are discarded on exit. Reset leaves the saved copy intact. Requires Phase 47 Core.
