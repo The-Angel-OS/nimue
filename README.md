@@ -417,3 +417,7 @@ Open a private Leo conversation → Tools → Plan a room, Plan a service or Pla
 ## Phase 47 · Next build after 213
 
 Private Leo tools include Review file ownership. Select IDs on the portal and authorize a review request. In Try demo facility use Save practice day and Resume saved day for one private practice snapshot per portal. Local edits are discarded on exit. Reset leaves the saved copy intact. Requires Phase 47 Core.
+
+## Phase 48 · Next build after 213
+
+Open a private Leo planner → Try demo facility → Try as customer. Review up to 12 weekly visits, reschedule or cancel an individual visit. The saved rehearsal needs Phase 48 Core. Review file ownership opens the portal inventory, where an owner can request an independent administrator finding.
