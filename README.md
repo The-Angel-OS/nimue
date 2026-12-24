@@ -409,3 +409,7 @@ A preview lasts five minutes and holds nothing. Confirmation saves all dates tog
 ## Phase 45 · Coordinated planning
 
 In private chat with Leo, open Tools → Plan a service without sending a message, find provider times and choose Compare rooms. Verify local time, seats and setup before checking a room. Provider bookings stay separate. Managers change recurring dates on the web dashboard.
+
+## Phase 46 · Alpha 213 review
+
+Open a private Leo conversation → Tools → Plan a room, Plan a service or Plan an event. Verify the named portal. Try demo facility rehearses a single practice day in memory, including setup, conflicts, moves and release. Leaving clears practice data. Search Portals by name or address. Camera Sync keeps its separate destination. On Home, use Review files to open the current portal’s My Nimue inventory. A browser sign-in may be required.

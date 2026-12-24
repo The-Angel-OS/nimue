@@ -91,6 +91,7 @@ function ChatInner() {
   const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string; video?: boolean }>>([])
   const tools = useRef<HTMLDialogElement>(null)
   const planner = useRef<HTMLDialogElement>(null)
+  const [planQuestion,choosePlan]=useState("Plan a service")
   const [showPlanner,setShowPlanner] = useState(false)
   useEffect(()=>{planner.current?.close();setShowPlanner(false)},[spaceId,channelSlug])
   const arcade = useRef<HTMLDialogElement>(null)
@@ -760,16 +761,18 @@ function ChatInner() {
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); setShowArcade(true); arcade.current?.showModal() }}>Arcade</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); void openChannelPicker() }}>Attach photo</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); openSwitcher() }}>Switch channel</button>
-          {meId && channelSlug === 'dm-'+meId+'-leo' && <button type="button" style={toolStyle} onClick={()=>{tools.current?.close();setShowPlanner(true);planner.current?.showModal()}}>Plan a service</button>}
+          {meId && channelSlug === 'dm-'+meId+'-leo' && ['Plan a service','Plan a room','Plan an event'].map(label=><button key={label} type="button" style={toolStyle} onClick={()=>{tools.current?.close();choosePlan(label);setShowPlanner(true);planner.current?.showModal()}}>{label}</button>)}
+          <Link href="/portals" style={toolStyle} onClick={()=>tools.current?.close()}>Switch portal</Link>
           <Link style={toolStyle} href="/posts">Portal posts</Link>
           <Link style={toolStyle} href="/camera-sync">Camera sync</Link>
         </div>
       </dialog>
       <dialog ref={planner} aria-label="Service and room planner" style={panelStyle} onClose={()=>setShowPlanner(false)}>
         <button type="button" style={{...toolStyle,minHeight:44,padding:'0 14px'}} onClick={()=>planner.current?.close()}>Back to chat</button>
+        {showPlanner && <p>{getCurrentEnterprise().name} · {planQuestion}</p>}
         {showPlanner && meId && channelSlug === 'dm-'+meId+'-leo' && (()=>{
           const origin=new URL(getCurrentEnterprise().baseUrl).origin
-          return <PrimerCard space={spaceId} channel={channelSlug} user={meId} question="Plan a service" origin={origin}
+          return <PrimerCard space={spaceId} channel={channelSlug} user={meId} question={planQuestion} origin={origin}
             token={()=>new URL(getCurrentEnterprise().baseUrl).origin===origin?getAuthToken():null}/>
         })()}
       </dialog>
