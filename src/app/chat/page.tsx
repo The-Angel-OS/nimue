@@ -90,6 +90,9 @@ function ChatInner() {
   // an image already in the channel (just its media id — no re-upload).
   const [pending, setPending] = useState<Array<{ blob?: Blob; preview: string; mediaId?: number | string; video?: boolean }>>([])
   const tools = useRef<HTMLDialogElement>(null)
+  const planner = useRef<HTMLDialogElement>(null)
+  const [showPlanner,setShowPlanner] = useState(false)
+  useEffect(()=>{planner.current?.close();setShowPlanner(false)},[spaceId,channelSlug])
   const arcade = useRef<HTMLDialogElement>(null)
   const [showArcade, setShowArcade] = useState(false)
   const toolStyle: React.CSSProperties = {minHeight:58, display:'grid', placeItems:'center', borderRadius:14, background:'#19263b', color:'var(--lcars-blue)', border:'1px solid #344763', fontSize:15, textDecoration:'none'}
@@ -757,9 +760,18 @@ function ChatInner() {
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); setShowArcade(true); arcade.current?.showModal() }}>Arcade</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); void openChannelPicker() }}>Attach photo</button>
           <button type="button" style={toolStyle} onClick={() => { tools.current?.close(); openSwitcher() }}>Switch channel</button>
+          {meId && channelSlug === 'dm-'+meId+'-leo' && <button type="button" style={toolStyle} onClick={()=>{tools.current?.close();setShowPlanner(true);planner.current?.showModal()}}>Plan a service</button>}
           <Link style={toolStyle} href="/posts">Portal posts</Link>
           <Link style={toolStyle} href="/camera-sync">Camera sync</Link>
         </div>
+      </dialog>
+      <dialog ref={planner} aria-label="Service and room planner" style={panelStyle} onClose={()=>setShowPlanner(false)}>
+        <button type="button" style={{...toolStyle,minHeight:44,padding:'0 14px'}} onClick={()=>planner.current?.close()}>Back to chat</button>
+        {showPlanner && meId && channelSlug === 'dm-'+meId+'-leo' && (()=>{
+          const origin=new URL(getCurrentEnterprise().baseUrl).origin
+          return <PrimerCard space={spaceId} channel={channelSlug} user={meId} question="Plan a service" origin={origin}
+            token={()=>new URL(getCurrentEnterprise().baseUrl).origin===origin?getAuthToken():null}/>
+        })()}
       </dialog>
       <dialog ref={arcade} aria-label="Arcade" style={panelStyle} onClose={() => setShowArcade(false)}>
         <button type="button" style={{...toolStyle,minHeight:44,padding:'0 14px'}} onClick={() => arcade.current?.close()}>Back to chat</button>
