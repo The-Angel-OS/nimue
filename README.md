@@ -453,3 +453,9 @@ Open a saved stitch plan and select Preview revised timeline. Copy the decision 
 ## Phase 54 · Prepare another cut
 
 Reselect the original local clips, open the history edit plan and choose Prepare another cut. Apply the plan, check titles, sound and captions, then explicitly use Stitch for a new output. Keep the original sources. Missing, ambiguous or cloud-only matches are refused. The plan does not automatically render, publish or clean up files.
+
+## Phase 55 · Account favorites
+
+In Posts & Videos open Favorites & field progress. Save a story from the first ten feed items or remove a saved link. The list follows the signed-in account within the active portal. On Clearwater Cruisin you can also read the completed field walk count. Write notes and choose Save progress on the web dashboard. Notes stay in that browser.
+
+Home defers the intro and reports bundles. Guardian network queries wait until you expand that section. QA builds only.

@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react'
 import { ArcadeShelf } from '@/components/Interactive/ArcadeShelf'
-import { tenantScopeClause } from '@/lib/payload-client'
+import { apiFetch,getCurrentEnterprise,tenantScopeClause } from '@/lib/payload-client'
+import {activeTenantSlug} from '@/lib/enterprise'
+import {SavedStories} from '@/components/SavedStories'
 import Link from 'next/link'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
@@ -16,6 +18,38 @@ import {
 type FeedKind = 'all' | 'videos' | 'posts'
 
 export default function PostsPage() {
+  const [revision,reset]=useState(0)
+  useEffect(()=>{
+    const change=()=>reset(v=>v+1)
+    window.addEventListener('nimue:portal',change)
+    return ()=>window.removeEventListener('nimue:portal',change)
+  },[])
+  return <PortalPosts key={revision}/>
+}
+function PortalPosts() {
+  const [library,setLibrary]=useState<number>()
+  const [opening,setOpening]=useState(false)
+  const [libraryError,setLibraryError]=useState('')
+  async function openLibrary(){
+    if(library){setLibrary(undefined);return}
+    setOpening(true);setLibraryError('')
+    try{
+      const ent=getCurrentEnterprise()
+      let id=Number(ent.tenantId)
+      if(!id){
+        const slug=activeTenantSlug(ent)
+        if(!slug)throw Error()
+        const r=await apiFetch('/api/tenants?depth=0&limit=1&select[slug]=true&where[slug][equals]='+encodeURIComponent(slug))
+        if(!r.ok)throw Error()
+        const row=(await r.json()).docs[0]
+        if(row?.slug!==slug)throw Error()
+        id=Number(row.id)
+      }
+      if(!Number.isSafeInteger(id)||id<1)throw Error()
+      setLibrary(id)
+    }catch{setLibraryError('Select a portal to open favorites.')}
+    finally{setOpening(false)}
+  }
   const [playing, setPlaying] = useState(false)
   const scope = playing ? tenantScopeClause() : ''
   const [kind, setKind] = useState<FeedKind>('all')
@@ -105,6 +139,12 @@ export default function PostsPage() {
         </p>
       </header>
 
+      <button style={{minHeight:44,color:'var(--lcars-amber)'}} type="button" disabled={opening} aria-expanded={Boolean(library)} onClick={openLibrary}>{library?'Close favorites':'★ Favorites & field progress'}</button>
+      {libraryError&&<p role="status">{libraryError}</p>}
+      {library&&<SavedStories key={library} tenant={library} request={apiFetch}
+        walk={library===5&&new URL(getCurrentEnterprise().baseUrl).hostname==='clearwater-cruisin.spacesangels.com'}
+        href={p=>'/posts/view?id='+p.id}
+        candidates={(posts||[]).slice(0,10).map(p=>({id:Number(p.id),title:p.title,slug:p.slug})).filter(p=>Number.isSafeInteger(p.id)&&p.id>0)}/>}
       <div role="group" aria-label="Browse portal" style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
         {['Read & watch', '▶ Play'].map((label, i) => (
           <button key={label} type="button" aria-pressed={playing === Boolean(i)}

@@ -7,7 +7,8 @@ import { HomeAppletStage } from '@/components/HomeAppletStage'
 import { SwitchboardMenu } from '@/components/SwitchboardMenu'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { LanguageChooser } from '@/components/LanguageChooser'
-import { IntroSequence } from '@/components/IntroSequence'
+import dynamic from 'next/dynamic'
+const IntroSequence=dynamic(()=>import('@/components/IntroSequence').then(m=>m.IntroSequence))
 import { countOwnedPortals, hasAdvancedPermissions } from '@/lib/portals'
 
 function stardate(): string {
@@ -83,10 +84,11 @@ export default function BridgePage() {
 
   // Resolve advanced permissions & owned portal count once signed in.
   useEffect(() => {
-    hasAdvancedPermissions().then(setAdvanced).catch(() => setAdvanced(false))
     if (authed === true) {
+      hasAdvancedPermissions().then(setAdvanced).catch(() => setAdvanced(false))
       countOwnedPortals().then(setOwnedPortals).catch(() => setOwnedPortals(null))
     } else {
+      setAdvanced(false)
       setOwnedPortals(null)
     }
   }, [authed])
