@@ -88,7 +88,14 @@ export function ContinueExploring({
       }}
     >
       <h3 style={{ fontWeight: 700 }}>Continue exploring</h3>
-      <Briefing tenant={tenant} request={request} href={href} pick={pick} />
+      <Briefing
+        key={tenant}
+        walk={walk}
+        tenant={tenant}
+        request={request}
+        href={href}
+        pick={pick}
+      />
       {first ? (
         <p>
           Most recently saved ·{" "}

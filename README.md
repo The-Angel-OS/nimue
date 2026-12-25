@@ -471,3 +471,7 @@ An isolated guardianqa package built with NEXT_PUBLIC_GUARDIAN_QA=1 checks sessi
 On a YouTube post open Save or resume video. Save the current position or enter minutes and seconds. A single position per portal follows your account across devices. Save replaces the previous position. Clear removes it. No background viewing history is uploaded.
 
 In Posts & Videos → Favorites & field progress → Open Guardian briefing, choose an interest or reopen the last public video. Ask private Leo “My Guardian briefing”. The isolated QA build compares private Leo replies with the account preferences without logging message contents.
+
+## Phase 58 · Welcome back
+
+Open account favorites and the Guardian briefing. Refresh to see the latest change in each activity, including bookmarks, interests, favorites and the Clearwater field walk. Times use the current device clock zone. Passive viewing is never added to this list. In the portal’s private Leo chat try “Set my interest to Nature”, “Show my video bookmark” or “Clear my interest”. Use “Clear my video bookmark” to see the confirmation command. The isolated Android QA build checks the private briefing without writing preferences.
