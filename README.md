@@ -445,3 +445,7 @@ The Nimue 215 development build adds an edit plan to Stitch history. Save clip o
 ## Phase 52 · Transcript search
 
 Search timestamped lines in a stitch edit plan. MM:SS and HH:MM:SS cues use the start time and original clip lengths. Check boundaries before excluding a whole clip. Save locally to keep decisions. No video is rendered or removed.
+
+## Phase 53 · Revised timeline
+
+Open a saved stitch plan and select Preview revised timeline. Copy the decision sheet to review clip order and cue starts. Use one timestamp plus text per line. Whole-clip durations are estimates. Source footage and the original transcript are preserved.
