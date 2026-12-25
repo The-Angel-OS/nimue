@@ -421,3 +421,7 @@ Private Leo tools include Review file ownership. Select IDs on the portal and au
 ## Phase 48 · Next build after 213
 
 Open a private Leo planner → Try demo facility → Try as customer. Review up to 12 weekly visits, reschedule or cancel an individual visit. The saved rehearsal needs Phase 48 Core. Review file ownership opens the portal inventory, where an owner can request an independent administrator finding.
+
+## Phase 49 · Leo’s portal overview
+
+In private Leo chat, ask “What needs attention?” or open Portal overview. Choose Set as focus, review the wording and confirm. Each person has one focus per portal. Use Forget to clear it. In the booking demo, switch between customer and organizer to rehearse requests and a waitlist without contacting anyone.
