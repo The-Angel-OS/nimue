@@ -39,10 +39,15 @@ export function parseProject(raw: string, row: Stitch): Project {
   };
 }
 // Map transcript cues to the original timeline, regardless of planned order.
-export function cueClip(line:string, clips:Stitch['clips']) {
+function cueTime(line:string) {
   const match=line.match(/^\s*\[?(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,](\d{1,3}))?(?=\]|\s|$)/)
   if(!match || (match[1] && Number(match[2])>59)) return -1
   const at=((Number(match[1]||0)*60+Number(match[2]))*60+Number(match[3]))*1000+Number((match[4]||'').padEnd(3,'0'))
+  return at
+}
+export function cueClip(line:string, clips:Stitch['clips']) {
+  const at=cueTime(line)
+  if(at<0)return -1
   let end=0
   for (let i=0;i<clips.length;i++) {
     const ms=clips[i].durationMs
@@ -51,6 +56,50 @@ export function cueClip(line:string, clips:Stitch['clips']) {
     if(at<end) return i
   }
   return -1
+}
+// An edit decision sheet only. Each line is anchored by its starting cue.
+export function cutSheet(project: Project, clips: Stitch['clips']) {
+  const offsets:number[]=[]
+  let original=0
+  for(const c of clips){
+    if(!c.durationMs || !Number.isSafeInteger(c.durationMs) || c.durationMs<0) return null
+    offsets.push(original)
+    original+=c.durationMs
+  }
+  const buckets=clips.map(()=>[] as {at:number; text:string}[])
+  let skipped=0
+  for(const line of project.transcript.split(/\r?\n/)){
+    if(!line.trim())continue
+    const at=cueTime(line)
+    if(at<0 || at>=original){skipped++;continue}
+    let lo=0,hi=offsets.length
+    while(lo+1<hi){const mid=(lo+hi)>>1;if(offsets[mid]<=at)lo=mid;else hi=mid}
+    buckets[lo].push({at:at-offsets[lo],text:line.replace(/^\s*\[?(?:\d{1,3}:)?\d{1,2}:\d\d(?:[.,]\d{1,3})?\]?\s*/,'').replace(/^-->.*/, '').trim()})
+  }
+  const clock=(ms:number)=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(ms%1000).padStart(3,'0')
+  let total=0
+  const lines:string[]=[]
+  for(const {index,keep} of project.cuts){
+    if(!keep)continue
+    lines.push(clock(total)+' · '+clips[index].name)
+    for(const cue of buckets[index].sort((a,b)=>a.at-b.at)){
+      if(cue.text)lines.push(clock(total+cue.at)+' '+cue.text)
+      else skipped++
+    }
+    total+=clips[index].durationMs!
+  }
+  return {text:lines.join('\n'),duration:clock(total),skipped}
+}
+function CutPreview({project,row}:{project:Project;row:Stitch}){
+  const [opened,show]=useState(false)
+  const sheet=React.useMemo(()=>opened?cutSheet(project,row.clips):null,[opened,project,row.clips])
+  return <details onToggle={e=>show(e.currentTarget.open)}>
+    <summary>Preview revised timeline</summary>
+    {opened && (!sheet?<p>Source durations are incomplete.</p>:!sheet.text?<p>Keep at least one clip.</p>:<>
+      <p>Estimated length {sheet.duration}. Only retained clips and lines starting with a time and text are shown. {sheet.skipped} unplaced or empty lines. The original transcript stays intact.</p>
+      <textarea aria-label="Revised timeline for copying" readOnly rows={8} style={{width:'100%',color:'inherit',background:'transparent'}} value={sheet.text}/>
+    </>)}
+  </details>
 }
 export function StitchProject({ row }: { row: Stitch }) {
   const key = "nimue.project.v1." + row.output.contentUri;
@@ -110,6 +159,7 @@ export function StitchProject({ row }: { row: Stitch }) {
     );
   return (
     <section style={{ display: "grid", gap: 8 }}>
+      <CutPreview project={project} row={row} />
       <h3>Next cut · {project.cuts.filter((c) => c.keep).length} clips</h3>
       <p>
         Planning only. Keep the originals for a future render. Saving leaves the
