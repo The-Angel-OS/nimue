@@ -1,0 +1,18 @@
+const fs=require('fs'),assert=require('node:assert/strict'),from=require('node:module').createRequire(process.cwd()+'/package.json'),ts=from('typescript')
+const src=fs.readFileSync('src/components/StitchProject.tsx','utf8')
+const out={}
+new Function('exports','require',ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(out,from)
+const row={output:{displayName:'day.mp4',durationMs:100},clips:[{name:'one',durationMs:50},{name:'two',durationMs:50}]}
+const project={title:'Morning',transcript:'00:01 A walk',cuts:[{index:1,keep:false},{index:0,keep:true}]}
+const data={version:1,file:'day.mp4',duration:100,clips:[['one',50],['two',50]],project}
+const read=d=>out.parseProject(JSON.stringify(d),row)
+assert.deepEqual(read(data),project)
+assert.throws(()=>read({...data,file:'other.mp4'}))
+assert.throws(()=>read({...data,project:{...project,cuts:[project.cuts[1],project.cuts[1]]}}))
+assert.throws(()=>read({...data,project:{...project,transcript:'a'.repeat(150001)}}))
+console.log('Edit plan roundtrip, wrong output, duplicate cuts, transcript limit passed')
+
+const clips=[{durationMs:1500},{durationMs:3600000}]
+for (const [line,expected] of Object.entries({'[00:01.499] Max':0,'00:01,500 -->':1,'01:00:00 Hello':1,'1:99 nope':-1,'01:00:02':-1,'plain':-1,'00:00':0})) assert.equal(out.cueClip(line,clips),expected)
+assert.equal(out.cueClip('00:01', [{durationMs:0}]),-1)
+console.log('Original timeline and invalid cues passed')

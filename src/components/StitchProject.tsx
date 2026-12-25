@@ -38,6 +38,20 @@ export function parseProject(raw: string, row: Stitch): Project {
     cuts: cuts.map(({ index, keep }: Cut) => ({ index, keep })),
   };
 }
+// Map transcript cues to the original timeline, regardless of planned order.
+export function cueClip(line:string, clips:Stitch['clips']) {
+  const match=line.match(/^\s*\[?(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,](\d{1,3}))?(?=\]|\s|$)/)
+  if(!match || (match[1] && Number(match[2])>59)) return -1
+  const at=((Number(match[1]||0)*60+Number(match[2]))*60+Number(match[3]))*1000+Number((match[4]||'').padEnd(3,'0'))
+  let end=0
+  for (let i=0;i<clips.length;i++) {
+    const ms=clips[i].durationMs
+    if(!ms || !Number.isFinite(ms) || ms<0) return -1
+    end+=ms
+    if(at<end) return i
+  }
+  return -1
+}
 export function StitchProject({ row }: { row: Stitch }) {
   const key = "nimue.project.v1." + row.output.contentUri;
   const [error, setError] = useState("");
@@ -152,12 +166,20 @@ export function StitchProject({ row }: { row: Stitch }) {
         value={query}
         onChange={(e) => search(e.target.value)}
       />
-      {query && (
-        <p>
-          {lines.length} matching lines
-          <br />
-          {lines.slice(0, 10).join("\n")}
-        </p>
+      {query.trim() && (
+        <section aria-label="Transcript matches">
+          <p>{lines.length} matches · first 10 shown. Times refer to the original stitch. Check clip boundaries before saving.</p>
+          {lines.slice(0,10).map((line,n)=>{
+            const index=cueClip(line,row.clips)
+            const cut=project.cuts.find(c=>c.index===index)
+            return <div key={n} style={{overflowWrap:"anywhere",marginBottom:12}}>
+              <p>{line}</p>
+              {cut ? <button type="button" style={style} onClick={()=>change({cuts:project.cuts.map(c=>c.index===index?{...c,keep:!c.keep}:c)})}>
+                {cut.keep?"Exclude":"Restore"} whole clip {index+1} · {row.clips[index].name}
+              </button> : <small>No matching clip timestamp</small>}
+            </div>
+          })}
+        </section>
       )}
       <button
         style={style}
