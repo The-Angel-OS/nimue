@@ -41,6 +41,7 @@ jobs:
       - name: Install dependencies and typecheck
         run: |
           pnpm install --frozen-lockfile
+          node scripts/check-switchboard.mjs
           pnpm typecheck
 
       - name: Build Nimue web bundle and sync Android
