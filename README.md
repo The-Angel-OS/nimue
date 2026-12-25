@@ -459,3 +459,9 @@ Reselect the original local clips, open the history edit plan and choose Prepare
 In Posts & Videos open Favorites & field progress. Save a story from the first ten feed items or remove a saved link. The list follows the signed-in account within the active portal. On Clearwater Cruisin you can also read the completed field walk count. Write notes and choose Save progress on the web dashboard. Notes stay in that browser.
 
 Home defers the intro and reports bundles. Guardian network queries wait until you expand that section. QA builds only.
+
+## Phase 56 · Continue exploring
+
+Open Posts & Videos → Favorites & field progress. Reopen the latest saved story or ask for recent public posts. Clearwater suggests related drives by title. In your private portal Leo thread try “Show my saved stories” or “Show my quest progress”. Home → Startup diagnostics shows elapsed time from web navigation to token restoration, excluding Android launch.
+
+An isolated guardianqa package built with NEXT_PUBLIC_GUARDIAN_QA=1 checks session and preference reads on the active Spaces Angels portal. It reports only pass or failure stages. No account changes or provider orders.
