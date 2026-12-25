@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA59 " + state);
+  const result = (state: string) => console.info("GuardianQA60 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);

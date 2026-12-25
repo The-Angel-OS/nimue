@@ -481,3 +481,7 @@ Open account favorites and the Guardian briefing. Refresh to see the latest chan
 In Save or resume video, enter a time or use the player time, then save a named moment and collection. Quick resume stays separate. Open collections under account favorites → Guardian briefing. Two different available videos in a collection named for your interest complete the personal field quest. The default collection is Highlights. Private Leo briefings open matching public posts in the active portal.
 
 Release candidate 215 (1.3.15) is for review. Verify Google sign-in, portal switching, private Leo, a named moment, a stitch and playback on a Play-signed device before promotion. The QA build is separate. No checkout or supplier order changes.
+
+## Phase 60 · Private video projects
+
+Under Favorites & field progress, open collections and choose a collection. Edit video project makes a private draft from its available moments. Adjust the title, captions and order. Removing a shot leaves its bookmark alone. Save and review the timestamped post text, then finish with at least two different videos. Saving a revision reopens the quest. Copying text is manual. No video is rendered or published. This change is separate from Alpha 215.
