@@ -1,0 +1,207 @@
+"use client";
+import React, { useState } from "react";
+import type { Stitch } from "@/lib/stitchLedger";
+
+type Cut = { index: number; keep: boolean };
+type Project = { title: string; transcript: string; cuts: Cut[] };
+export function parseProject(raw: string, row: Stitch): Project {
+  const data = JSON.parse(raw);
+  if (
+    data.version !== 1 ||
+    data.file !== row.output.displayName ||
+    data.duration !== row.output.durationMs ||
+    JSON.stringify(data.clips) !==
+      JSON.stringify(row.clips.map((c) => [c.name, c.durationMs]))
+  )
+    throw Error("This project belongs to a different stitch.");
+  const { title, transcript, cuts } = data.project;
+  if (
+    typeof title !== "string" ||
+    title.length > 120 ||
+    typeof transcript !== "string" ||
+    transcript.length > 150000 ||
+    !Array.isArray(cuts) ||
+    cuts.length !== row.clips.length ||
+    new Set(cuts.map((c) => c.index)).size !== cuts.length ||
+    cuts.some(
+      (c) =>
+        typeof c.keep !== "boolean" ||
+        !Number.isInteger(c.index) ||
+        c.index < 0 ||
+        c.index >= cuts.length,
+    )
+  )
+    throw Error("Invalid project.");
+  return {
+    title,
+    transcript,
+    cuts: cuts.map(({ index, keep }: Cut) => ({ index, keep })),
+  };
+}
+export function StitchProject({ row }: { row: Stitch }) {
+  const key = "nimue.project.v1." + row.output.contentUri;
+  const [error, setError] = useState("");
+  const [project, set] = useState<Project | null>(null);
+  const [query, search] = useState("");
+  const [transfer, write] = useState("");
+  function open() {
+    try {
+      const raw = localStorage.getItem(key);
+      set(
+        raw
+          ? parseProject(raw, row)
+          : {
+              title: row.output.displayName.slice(0, 120),
+              transcript: "",
+              cuts: row.clips.map((_, index) => ({ index, keep: true })),
+            },
+      );
+    } catch {
+      setError("Could not read this project. Existing data retained.");
+    }
+  }
+  const style = {
+    color: "#d5f6ff",
+    background: "#172942",
+    border: "1px solid #52708b",
+    padding: 10,
+    borderRadius: 9,
+    minHeight: 44,
+  };
+  if (!project)
+    return (
+      <>
+        <button style={style} onClick={open}>
+          Open edit plan & transcript
+        </button>
+        {error}
+      </>
+    );
+  const json = () =>
+    JSON.stringify({
+      version: 1,
+      file: row.output.displayName,
+      duration: row.output.durationMs,
+      clips: row.clips.map((c) => [c.name, c.durationMs]),
+      project,
+    });
+  function change(p: Partial<Project>) {
+    set({ ...project!, ...p });
+    setError("Unsaved edits");
+  }
+  const lines = project.transcript
+    .split("\n")
+    .filter(
+      (l) => query.trim() && l.toLowerCase().includes(query.toLowerCase()),
+    );
+  return (
+    <section style={{ display: "grid", gap: 8 }}>
+      <h3>Next cut · {project.cuts.filter((c) => c.keep).length} clips</h3>
+      <p>
+        Planning only. Keep the originals for a future render. Saving leaves the
+        video and cleanup permissions unchanged.
+      </p>
+      <input
+        aria-label="Project name"
+        style={style}
+        value={project.title}
+        maxLength={120}
+        onChange={(e) => change({ title: e.target.value })}
+      />
+      {project.cuts.map(({ index, keep }, i) => (
+        <div key={index}>
+          <button
+            style={style}
+            disabled={!i}
+            aria-label={"Move clip " + (i + 1) + " up"}
+            onClick={() => {
+              const cuts = project.cuts.slice();
+              cuts.splice(i - 1, 0, ...cuts.splice(i, 1));
+              change({ cuts });
+            }}
+          >
+            ↑
+          </button>{" "}
+          <label>
+            <input
+              type="checkbox"
+              checked={keep}
+              onChange={() =>
+                change({
+                  cuts: project.cuts.map((c) =>
+                    c.index === index ? { index, keep: !keep } : c,
+                  ),
+                })
+              }
+            />{" "}
+            {row.clips[index].name}
+          </label>
+        </div>
+      ))}
+      <textarea
+        style={style}
+        rows={6}
+        maxLength={150000}
+        placeholder="Paste transcript with timestamps or editing notes"
+        value={project.transcript}
+        onChange={(e) => change({ transcript: e.target.value })}
+      />
+      <input
+        style={style}
+        placeholder="Search transcript"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      {query && (
+        <p>
+          {lines.length} matching lines
+          <br />
+          {lines.slice(0, 10).join("\n")}
+        </p>
+      )}
+      <button
+        style={style}
+        onClick={() => {
+          try {
+            localStorage.setItem(key, json());
+            setError("Saved on this device");
+          } catch {
+            setError("Storage full or unavailable. Copy a backup below.");
+          }
+        }}
+      >
+        Save project
+      </button>
+      <details>
+        <summary>Backup or restore plan</summary>
+        <p>
+          Includes clip names and transcript. Keep private. Restore needs the
+          matching stitch history. No video files are included.
+        </p>
+        <button style={style} onClick={() => write(json())}>
+          Prepare backup text
+        </button>
+        <textarea
+          style={{ ...style, width: "100%" }}
+          rows={4}
+          value={transfer}
+          onChange={(e) => write(e.target.value)}
+          placeholder="Copy backup text or paste a saved plan"
+        />
+        <button
+          style={style}
+          onClick={() => {
+            try {
+              change(parseProject(transfer, row));
+            } catch {
+              setError("Backup is invalid or belongs to another stitch.");
+            }
+          }}
+        >
+          Load into editor
+        </button>
+      </details>
+      <p role="status">{error}</p>
+    </section>
+  );
+}

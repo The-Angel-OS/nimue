@@ -41,41 +41,19 @@ export interface LeoChannel {
   channelSlug: string
 }
 
-/**
- * Canonical Private LEO channel (`dm-{userId}-leo`) — anchored to the root
- * Angel OS portal (spacesangels.com) so Brochure Chat Bubble, Dashboard Sidebar,
- * Spaces DM, and Nimue all share the EXACT same live thread.
- */
+// Both faces share the signed-in portal's private Leo DM.
 export async function resolveLeoChannel(): Promise<LeoChannel | null> {
   return resolveCanonicalLeoChannel()
 }
-
-/**
- * Unified (v1.2.80): Nimue's Delta face shares the same canonical `dm-{userId}-leo`
- * thread so conversations never split across separate agent channels.
- */
-export async function resolveNimueChannel(): Promise<LeoChannel | null> {
-  return resolveCanonicalLeoChannel()
-}
+export const resolveNimueChannel=resolveLeoChannel
 
 async function resolveCanonicalLeoChannel(): Promise<LeoChannel | null> {
-  const { getAuthToken } = await import('./payload-client')
-  const token = getAuthToken()
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) headers.Authorization = `JWT ${token}`
-
-  // Anchor to root spacesangels.com so Private LEO is identical regardless of
-  // which community portal the user is currently browsing.
-  const res = await fetch('https://www.spacesangels.com/api/dm/find-or-create', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ targetUserId: 'leo' }),
-  }).catch(() => apiFetch('/api/dm/find-or-create', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ targetUserId: 'leo' }),
-  }))
-
+  const portal=getCurrentEnterprise().baseUrl
+  const res=await apiFetch('/api/dm/find-or-create', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({targetUserId:'leo'}),
+  })
+  if(portal!==getCurrentEnterprise().baseUrl)return null
   if (!res.ok) return null
   const data = await res.json().catch(() => null)
   const slug = data?.channel?.slug
