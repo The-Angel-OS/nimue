@@ -101,7 +101,30 @@ function CutPreview({project,row}:{project:Project;row:Stitch}){
     </>)}
   </details>
 }
-export function StitchProject({ row }: { row: Stitch }) {
+// Reuse only the local clips explicitly reselected by the editor. A history
+// record by itself cannot establish current access or orientation metadata.
+export function plannedClips<T extends Stitch['clips'][number]>(row: Stitch, cuts: Cut[], picked:T[]):T[]{
+  if(row.trashedAt)throw Error("Source cleanup already recorded. Start a fresh stitch.")
+  const kept=cuts.filter(c=>c.keep)
+  if(!kept.length)throw Error("Keep at least one clip.")
+  if(!picked.length)throw Error("Use Add clips to reselect the original videos first.")
+  const selected=new Map<string,T>()
+  for(const clip of picked){
+    if(!clip.localStamp || selected.has(clip.localStamp) || !row.clips.some(c=>c.localStamp===clip.localStamp && c.durationMs===clip.durationMs))
+      throw Error("Select only the original local clips, once each. Unrelated, changed or cloud clips cannot be matched.")
+    selected.set(clip.localStamp,clip)
+  }
+  const used=new Set<string>()
+  return kept.map(({index})=>{
+    const source=row.clips[index]
+    const match=source?.localStamp && selected.get(source.localStamp)
+    if(!match || !match.localStamp || match.durationMs!==source.durationMs || used.has(match.localStamp))
+      throw Error("Reselect each retained original once. Missing or duplicate sources cannot be restored.")
+    used.add(match.localStamp)
+    return match
+  })
+}
+export function StitchProject({ row, apply, busy }: { row: Stitch; apply?:(cuts:Cut[])=>void; busy?:boolean }) {
   const key = "nimue.project.v1." + row.output.contentUri;
   const [error, setError] = useState("");
   const [project, set] = useState<Project | null>(null);
@@ -159,10 +182,18 @@ export function StitchProject({ row }: { row: Stitch }) {
     );
   return (
     <section style={{ display: "grid", gap: 8 }}>
+      {apply && !row.trashedAt && <details>
+        <summary>Prepare another cut</summary>
+        <p>Reselect the original local clips in the composer. This puts retained clips in plan order and removes excluded clips from the selection. Check titles, audio and captions before rendering. Nothing on disk changes here.</p>
+        <button type="button" disabled={busy} style={style} onClick={()=>{
+          try{apply(project.cuts);setError('Ready in composer. Review settings and use Stitch to save a new video. Save your project separately to retain edits.')}
+          catch(e){setError(e instanceof Error?e.message:'Could not apply this plan.')}
+        }}>Apply plan to selected clips</button>
+      </details>}
       <CutPreview project={project} row={row} />
       <h3>Next cut · {project.cuts.filter((c) => c.keep).length} clips</h3>
       <p>
-        Planning only. Keep the originals for a future render. Saving leaves the
+        Keep the originals for future cuts. Saving leaves the
         video and cleanup permissions unchanged.
       </p>
       <input

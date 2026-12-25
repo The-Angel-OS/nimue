@@ -449,3 +449,7 @@ Search timestamped lines in a stitch edit plan. MM:SS and HH:MM:SS cues use the 
 ## Phase 53 · Revised timeline
 
 Open a saved stitch plan and select Preview revised timeline. Copy the decision sheet to review clip order and cue starts. Use one timestamp plus text per line. Whole-clip durations are estimates. Source footage and the original transcript are preserved.
+
+## Phase 54 · Prepare another cut
+
+Reselect the original local clips, open the history edit plan and choose Prepare another cut. Apply the plan, check titles, sound and captions, then explicitly use Stitch for a new output. Keep the original sources. Missing, ambiguous or cloud-only matches are refused. The plan does not automatically render, publish or clean up files.
