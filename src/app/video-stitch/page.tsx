@@ -18,6 +18,7 @@ import {
   type PickedVideoClip,
 } from '@/lib/videoComposer'
 
+import {StitchProject} from '@/components/StitchProject'
 import {StitchJournal} from '@/components/StitchJournal'
 import {dailyDraft,localDay,cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
 
@@ -1061,6 +1062,7 @@ function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(row
       <div style={{fontSize:13,color:'#b7dcff'}}>{new Date(row.at).toLocaleString()} · {row.trashedAt?'Android cleanup approved':row.archive?'Playback verified':'Keep originals'}</div>
     </summary>
     <div style={{display:'grid',gap:10,marginTop:10}}>
+      <StitchProject key={row.output.contentUri} row={row}/>
       <ol style={{paddingLeft:20,fontSize:13}}>{row.clips.map((c,i)=><li key={i}>{c.name} · {formatDuration(c.durationMs)}</li>)}</ol>
       <button style={actionStyle} disabled={locked} onClick={()=>void run(()=>shareComposedVideo(row.output.contentUri))}>Share combined video</button>
       {!row.archive && <>
