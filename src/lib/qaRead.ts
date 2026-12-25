@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA57 " + state);
+  const result = (state: string) => console.info("GuardianQA58 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);
@@ -87,6 +87,40 @@ export async function checkSession(active: boolean) {
       if (!/^(Your saved stories|No public account favorites)/.test(list.text))
         throw Error();
       result("leo-favorites-ok");
+      stage = "briefing";
+      if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+      const replyBrief = await askLeoStream(
+        "My Guardian briefing",
+        channel,
+        () => {},
+      );
+      if (
+        !replyBrief.text.startsWith("Your Guardian briefing") ||
+        !replyBrief.text.includes(value + " / 3")
+      )
+        throw Error();
+      result("leo-briefing-ok");
+      stage = "timeline";
+      const { marker, recentChanges } =
+        await import("../components/WatchMemory");
+      const account = (await read("/api/users/me?depth=0")).user?.id;
+      const events = await recentChanges(
+        (path, init) => {
+          if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+          return apiFetch(path, init);
+        },
+        id,
+        true,
+        Number(account),
+      );
+      result(events.length ? "timeline-ok" : "timeline-empty");
+      stage = "resume";
+      const point = marker(
+        (await read("/api/payload-preferences/portal-watch-v1-" + id)).value,
+      );
+      if (!point) return result("resume-empty");
+      if (!replyBrief.text.includes("?t=" + point.seconds + ")")) throw Error();
+      result("resume-ok");
     }
   } catch {
     result(stage + "-unavailable");
