@@ -1,0 +1,65 @@
+import { App } from "@capacitor/app";
+import { apiFetch, getCurrentEnterprise } from "./payload-client";
+import { activeTenantSlug } from "./enterprise";
+
+// Opt-in smoke test for the isolated Android build. Never log account or content data.
+export async function checkSession(active: boolean) {
+  if (
+    process.env.NEXT_PUBLIC_GUARDIAN_QA !== "1" ||
+    (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
+  )
+    return;
+  const result = (state: string) => console.info("GuardianQA56 " + state);
+  if (!active) return result("signed-out");
+  const ent = getCurrentEnterprise();
+  const origin = new URL(ent.baseUrl);
+  if (
+    origin.protocol !== "https:" ||
+    !origin.hostname.endsWith(".spacesangels.com")
+  )
+    return result("other-host");
+  const slug = activeTenantSlug(ent);
+  const read = async (path: string) => {
+    if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+    const res = await apiFetch(path, { cache: "no-store" });
+    if (!res.ok) throw Error();
+    return res.json();
+  };
+  let stage = "session";
+  try {
+    if (!(await read("/api/users/me?depth=0")).user?.id) throw Error();
+    stage = "tenant";
+    const id = Number(
+      ent.tenantId ??
+        (slug
+          ? (
+              await read(
+                "/api/tenants?limit=1&depth=0&select[slug]=true&where[slug][equals]=" +
+                  encodeURIComponent(slug),
+              )
+            ).docs[0]?.id
+          : null),
+    );
+    if (!Number.isSafeInteger(id) || id <= 0) throw Error();
+    stage = "favorites";
+    const saved =
+      (await read("/api/payload-preferences/portal-stories-v1-" + id)).value ??
+      [];
+    if (
+      !Array.isArray(saved) ||
+      !saved.every((v) => Number.isSafeInteger(v) && v > 0)
+    )
+      throw Error();
+    result("session-favorites-ok");
+    if (id === 5 && origin.hostname === "clearwater-cruisin.spacesangels.com") {
+      stage = "quest";
+      const value =
+        (await read("/api/payload-preferences/clearwater-walk-v1")).value
+          ?.completed ?? 0;
+      if (!Number.isInteger(value) || value < 0 || value > 3) throw Error();
+      result("quest-ok");
+    }
+  } catch {
+    result(stage + "-unavailable");
+  }
+}

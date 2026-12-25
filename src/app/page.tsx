@@ -48,6 +48,7 @@ export default function BridgePage() {
   const [platform, setPlatform] = useState('web')
   const [date, setDate] = useState('—')
   const [lastChannel, setLastChannel] = useState<string>('')
+  const [sessionMs,markSession]=useState<number>()
   const [version, setVersion] = useState<string>('')
   const [conn, setConn] = useState<{ name: string; host: string } | null>(null)
   // null = still resolving the saved token; false = signed out; true = signed in.
@@ -131,7 +132,14 @@ export default function BridgePage() {
       .catch(() => setPlatform('web'))
     // Restore the saved bearer token for the active enterprise (if any).
     import('@/lib/auth')
-      .then(async ({ hydrateToken }) => setAuthed(Boolean(await hydrateToken())))
+      .then(async ({ hydrateToken }) => {
+        const active=Boolean(await hydrateToken())
+        markSession(Math.round(performance.now()))
+        setAuthed(active)
+        if(process.env.NEXT_PUBLIC_GUARDIAN_QA==='1'){
+          void import('@/lib/qaRead').then(m=>m.checkSession(active)).catch(()=>{})
+        }
+      })
       .catch(() => setAuthed(false))
     // Version stamp — so we know on sight whether a rev actually landed.
     import('@capacitor/app')
@@ -337,6 +345,11 @@ export default function BridgePage() {
         )}
       </div>
 
+      <details style={{fontSize:'0.78rem',color:'var(--lcars-text-muted)',paddingBlock:6}}>
+        <summary style={{cursor:'pointer'}}>Startup diagnostics</summary>
+        <p>Web view to session ready · {sessionMs??'—'} ms</p>
+        <p>App {version||platform} · Excludes Android startup and network requests after sign-in.</p>
+      </details>
       {/* Connection identity — which Endeavor/portal this client is bound to. */}
       <div
         style={{
