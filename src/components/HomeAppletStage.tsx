@@ -31,8 +31,9 @@ import {
 import { listImagesPage, type MediaImage } from '@/lib/media'
 import { apiFetch } from '@/lib/payload-client'
 
-import PortalBriefing from './PortalBriefing'
-import { GuardianPulse } from './GuardianPulse'
+import dynamic from 'next/dynamic'
+const PortalBriefing=dynamic(()=>import('./PortalBriefing'))
+const GuardianPulse=dynamic(()=>import('./GuardianPulse').then(m=>m.GuardianPulse))
 
 type AppletTab = 'reports' | 'nimue' | 'channels' | 'media' | 'bread' | 'ops'
 
@@ -71,6 +72,7 @@ function sortChannelsForQuickJump(list: Channel[]): Channel[] {
 
 export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
   const router = useRouter()
+  const [networkOpen,setNetworkOpen]=useState(false)
   const [tab, setTab] = useState<AppletTab>('nimue')
 
   // ── 1. Nimue Streaming Voice & Text State ──────────────────────────────────
@@ -383,9 +385,9 @@ export function HomeAppletStage({ isOwner = false }: { isOwner?: boolean }) {
               <summary style={{cursor:'pointer', padding:'12px 0'}}>Portal &amp; Camera Sync</summary>
               <PortalBriefing />
             </details>
-            <details>
+            <details onToggle={event=>setNetworkOpen(event.currentTarget.open)}>
               <summary style={{cursor:'pointer', padding:'12px 0'}}>Guardian &amp; network</summary>
-              <GuardianPulse />
+              {networkOpen&&<GuardianPulse />}
             </details>
           </>
         )}
