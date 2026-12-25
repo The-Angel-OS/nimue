@@ -4,7 +4,9 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Player } from '@/components/Interactive/Player'
 import {StoryShop} from '@/components/StoryShop'
-import {getCurrentEnterprise} from '@/lib/payload-client'
+import {WatchMemory} from '@/components/WatchMemory'
+import {activeTenantSlug} from '@/lib/enterprise'
+import {apiFetch,getCurrentEnterprise} from '@/lib/payload-client'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import {
   formatTimestamp,
@@ -24,6 +26,24 @@ function PostDetailInner() {
   const [post, setPost] = useState<PostItem | null>(null)
   const [navIds, setNavIds] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
+  const videoRef=useRef<HTMLIFrameElement|null>(null)
+  const [portal,setPortal]=useState<number>()
+  useEffect(()=>{
+    let live=true
+    const ent=getCurrentEnterprise()
+    const slug=activeTenantSlug(ent)
+    setPortal(undefined)
+    if(ent.tenantId)setPortal(Number(ent.tenantId))
+    else if(slug&&post?.youtubeId){
+     apiFetch('/api/tenants?depth=0&limit=1&select[slug]=true&where[slug][equals]='+encodeURIComponent(slug))
+     .then(r=>r.ok?r.json():null).then(data=>{
+        if(live&&data?.docs?.[0]?.slug===slug&&getCurrentEnterprise().baseUrl===ent.baseUrl)setPortal(Number(data.docs[0].id))
+     }).catch(()=>{})
+    }
+    const clear=()=>{live=false;setPortal(undefined);setPost(null);setErr('Reopen this post from the current portal.')}
+    window.addEventListener('nimue:portal',clear)
+    return ()=>{live=false;window.removeEventListener('nimue:portal',clear)}
+  },[post?.youtubeId])
   const [startSec, setStartSec] = useState(0)
   const [transcriptOpen, setTranscriptOpen] = useState(false)
   const [transcriptFilter, setTranscriptFilter] = useState('')
@@ -56,7 +76,8 @@ function PostDetailInner() {
   const goToPost = useCallback(
     (targetId: string | null) => {
       if (!targetId) return
-      setStartSec(0)
+      const t=Number(sp.get('t'))
+    setStartSec(Number.isSafeInteger(t)&&t>0&&t<=604800?t:0)
       setTranscriptOpen(false)
       setTranscriptFilter('')
       router.replace(`/posts/view?id=${encodeURIComponent(targetId)}`)
@@ -232,15 +253,19 @@ function PostDetailInner() {
                   border: '1px solid rgba(245,166,35,0.28)',
                 }}
               >
-                <iframe
-                  key={`${post.youtubeId}-${startSec}`}
-                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(post.youtubeId)}?rel=0&start=${startSec}${startSec > 0 ? '&autoplay=1' : ''}`}
+                <iframe ref={videoRef}
+                  key={post.youtubeId}
+                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(post.youtubeId)}?enablejsapi=1&rel=0&start=${startSec}${startSec > 0 ? '&autoplay=1' : ''}`}
                   title={post.title}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   allowFullScreen
                   style={{ width: '100%', height: '100%', border: 'none' }}
                 />
               </div>
+              {portal&&<WatchMemory key={portal+'-'+post.id} post={Number(post.id)} tenant={portal} video={post.youtubeId} frame={videoRef} seek={setStartSec} request={(path,init)=>{
+                 if(new URL(getCurrentEnterprise().baseUrl).origin!==storyOrigin)throw Error()
+                 return apiFetch(path,init)
+              }}/>}
               {post.sourceUrl && (
                 <button
                   type="button"

@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA56 " + state);
+  const result = (state: string) => console.info("GuardianQA57 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);
@@ -58,6 +58,35 @@ export async function checkSession(active: boolean) {
           ?.completed ?? 0;
       if (!Number.isInteger(value) || value < 0 || value > 3) throw Error();
       result("quest-ok");
+      stage = "leo-channel";
+      const { resolveLeoChannel, askLeoStream } = await import("./leo");
+      if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+      const channel = await resolveLeoChannel();
+      if (!channel || !/^dm-[0-9]+-leo$/.test(channel.channelSlug))
+        throw Error();
+      stage = "leo-quest";
+      if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+      const reply = await askLeoStream(
+        "Show my quest progress",
+        channel,
+        () => {},
+      );
+      if (
+        !reply.text.includes("Clearwater field walk") ||
+        !reply.text.includes(value + " / 3")
+      )
+        throw Error();
+      result("leo-quest-ok");
+      stage = "leo-favorites";
+      if (getCurrentEnterprise().baseUrl !== ent.baseUrl) throw Error();
+      const list = await askLeoStream(
+        "Show my saved stories",
+        channel,
+        () => {},
+      );
+      if (!/^(Your saved stories|No public account favorites)/.test(list.text))
+        throw Error();
+      result("leo-favorites-ok");
     }
   } catch {
     result(stage + "-unavailable");

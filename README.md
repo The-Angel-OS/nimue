@@ -465,3 +465,9 @@ Home defers the intro and reports bundles. Guardian network queries wait until y
 Open Posts & Videos → Favorites & field progress. Reopen the latest saved story or ask for recent public posts. Clearwater suggests related drives by title. In your private portal Leo thread try “Show my saved stories” or “Show my quest progress”. Home → Startup diagnostics shows elapsed time from web navigation to token restoration, excluding Android launch.
 
 An isolated guardianqa package built with NEXT_PUBLIC_GUARDIAN_QA=1 checks session and preference reads on the active Spaces Angels portal. It reports only pass or failure stages. No account changes or provider orders.
+
+## Phase 57 · Return to a video
+
+On a YouTube post open Save or resume video. Save the current position or enter minutes and seconds. A single position per portal follows your account across devices. Save replaces the previous position. Clear removes it. No background viewing history is uploaded.
+
+In Posts & Videos → Favorites & field progress → Open Guardian briefing, choose an interest or reopen the last public video. Ask private Leo “My Guardian briefing”. The isolated QA build compares private Leo replies with the account preferences without logging message contents.
