@@ -17,6 +17,7 @@ import { ensureNotifPermission, notifyMessages } from '@/lib/notify'
 import { MsgImages, MsgVideos } from '@/components/MsgImage'
 import { VoiceBar } from '@/components/VoiceBar'
 import { MessageActions } from '@/components/MessageActions'
+import {MobileBriefing,briefingCards} from '@/components/BriefingCards'
 import { ChatMarkdown } from '@/components/ChatMarkdown'
 import { PortalRibbon } from '@/components/PortalRibbon'
 import { isChannelPinnedToHome, togglePinChannelToHome } from '@/lib/switchboard'
@@ -812,7 +813,7 @@ function ChatInner() {
                     wordBreak: 'break-word',
                   }}
                 >
-                  <ChatMarkdown text={m.text} />
+                  {m.isAgent&&briefingCards(m.text).length ? <MobileBriefing text={m.text}/> : <ChatMarkdown text={m.text} />}
                   {/* Live tool-call chip while LEO is working (streams in real time). */}
                   {m.activeTool && (
                     <div style={{ marginTop: m.text ? 6 : 0, fontSize: '0.6rem', letterSpacing: '0.05em', color: 'var(--lcars-amber)', display: 'flex', alignItems: 'center', gap: 6 }}>

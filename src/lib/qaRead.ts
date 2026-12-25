@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA58 " + state);
+  const result = (state: string) => console.info("GuardianQA59 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);
@@ -100,6 +100,16 @@ export async function checkSession(active: boolean) {
       )
         throw Error();
       result("leo-briefing-ok");
+      stage = "cards";
+      const { briefingCards } = await import("../components/BriefingCards");
+      if (!briefingCards(replyBrief.text).length) throw Error();
+      result("cards-ok");
+      stage = "moments";
+      const { moments } = await import("../components/Moments");
+      const list59 = moments(
+        (await read("/api/payload-preferences/portal-moments-v1-" + id)).value,
+      );
+      result(list59.length ? "moments-ok" : "moments-empty");
       stage = "timeline";
       const { marker, recentChanges } =
         await import("../components/WatchMemory");

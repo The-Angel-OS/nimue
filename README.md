@@ -475,3 +475,9 @@ In Posts & Videos → Favorites & field progress → Open Guardian briefing, cho
 ## Phase 58 · Welcome back
 
 Open account favorites and the Guardian briefing. Refresh to see the latest change in each activity, including bookmarks, interests, favorites and the Clearwater field walk. Times use the current device clock zone. Passive viewing is never added to this list. In the portal’s private Leo chat try “Set my interest to Nature”, “Show my video bookmark” or “Clear my interest”. Use “Clear my video bookmark” to see the confirmation command. The isolated Android QA build checks the private briefing without writing preferences.
+
+## Phase 59 · Video collections and Guardian cards
+
+In Save or resume video, enter a time or use the player time, then save a named moment and collection. Quick resume stays separate. Open collections under account favorites → Guardian briefing. Two different available videos in a collection named for your interest complete the personal field quest. The default collection is Highlights. Private Leo briefings open matching public posts in the active portal.
+
+Release candidate 215 (1.3.15) is for review. Verify Google sign-in, portal switching, private Leo, a named moment, a stitch and playback on a Play-signed device before promotion. The QA build is separate. No checkout or supplier order changes.
