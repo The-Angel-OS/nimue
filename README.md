@@ -425,3 +425,11 @@ Open a private Leo planner → Try demo facility → Try as customer. Review up 
 ## Phase 49 · Leo’s portal overview
 
 In private Leo chat, ask “What needs attention?” or open Portal overview. Choose Set as focus, review the wording and confirm. Each person has one focus per portal. Use Forget to clear it. In the booking demo, switch between customer and organizer to rehearse requests and a waitlist without contacting anyone.
+
+## Phase 50 · Coming back to the queue
+
+In private Leo chat, ask “Review drafts” or “Review recent media” and open the card. Managers see counts for drafts without either cover field and images uploaded in the past 24 hours with blank alt text. Open for review goes to the relevant dashboard list. Preview as focus requires confirmation and leaves content unchanged.
+
+In the demo facility, Save practice day now includes up to 24 single-visit requests in order. Resume saved day replaces local edits. Withdraw or decline a request, then save again to keep the change. Older saved days open with an empty queue. Use the updated client to edit a day containing requests.
+
+Android candidate 214 (1.3.14) includes the private review cards and queue support. Run `node scripts/check-switchboard.mjs` on Node 22.13+ before packaging. The Android SQLite adapter strips double-dash comments, even in a quoted CSS value. Keep accents in bound parameters. On first native initialization the switchboard imports existing fallback pins in one transaction. Check the custom buttons again after a cold start.

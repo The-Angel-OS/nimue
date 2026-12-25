@@ -240,6 +240,8 @@ async function getNativeSqliteDb() {
           ? await sqlite.retrieveConnection(DB_NAME, false)
           : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
       await db.open()
+      // Android removes SQL comments even inside CSS variable literals.
+      // Bind accents as data. The reader supplies the blue fallback for empty values.
       await db.execute(`
         CREATE TABLE IF NOT EXISTS switchboard_items (
           id TEXT PRIMARY KEY,
@@ -248,7 +250,7 @@ async function getNativeSqliteDb() {
           item_text TEXT NOT NULL,
           command INTEGER NOT NULL DEFAULT 1,
           argument TEXT NOT NULL,
-          accent TEXT NOT NULL DEFAULT 'var(--lcars-blue)',
+          accent TEXT NOT NULL DEFAULT '',
           span TEXT NOT NULL DEFAULT 'half',
           visible INTEGER NOT NULL DEFAULT 1
         );
@@ -256,24 +258,15 @@ async function getNativeSqliteDb() {
       const countRes = await db.query('SELECT COUNT(*) AS n FROM switchboard_items;')
       const n = Number(countRes.values?.[0]?.n || 0)
       if (n === 0) {
-        for (const row of DEFAULT_SWITCHBOARD_ITEMS) {
-          await db.run(
-            `INSERT OR REPLACE INTO switchboard_items
-              (id, switchboard_id, item_number, item_text, command, argument, accent, span, visible)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-            [
-              row.id,
-              row.switchboardId,
-              row.itemNumber,
-              row.itemText,
-              row.command,
-              row.argument,
-              row.accent,
-              row.span,
-              row.visible ? 1 : 0,
-            ],
-          )
-        }
+        // Earlier builds could only save custom pins in the fallback store.
+        const seed = mergeMissingCoreDefaults(await readAllFromFallback())
+        await db.executeSet(seed.map(row => ({
+          statement: `INSERT OR REPLACE INTO switchboard_items
+            (id, switchboard_id, item_number, item_text, command, argument, accent, span, visible)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          values: [row.id, row.switchboardId, row.itemNumber, row.itemText, row.command,
+            row.argument, row.accent, row.span, row.visible ? 1 : 0],
+        })), true)
       }
       return db
     } catch {
