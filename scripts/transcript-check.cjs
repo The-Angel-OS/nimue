@@ -29,3 +29,14 @@ assert.doesNotMatch(out.cutSheet(plan,footage).text,/Max|second/)
 assert.equal(out.cutSheet(plan,[{durationMs:0}]),null)
 assert.match(plan.transcript,/Max/)
 console.log('Cut timeline reorder, omitted clips, missing durations and source preservation passed')
+
+const source=[{uri:'a',localStamp:'stampA',durationMs:1200},{uri:'b',localStamp:'stampB',durationMs:2200}]
+const picked=source.map(x=>({...x,isPortrait:true}))
+const reversed=[{index:1,keep:true},{index:0,keep:true}]
+assert.deepEqual(out.plannedClips({clips:source},reversed,picked),[picked[1],picked[0]])
+assert.deepEqual(out.plannedClips({clips:source},reversed.slice(0,1),picked),[picked[1]])
+for(const chosen of [[],picked.slice(0,1),picked.concat(picked),[...picked,{uri:'x'}],[{...picked[0],durationMs:666},picked[1]]])
+ assert.throws(()=>out.plannedClips({clips:source},reversed,chosen))
+assert.throws(()=>out.plannedClips({clips:source,trashedAt:1},reversed,picked))
+assert.equal(picked[0].uri,'a')
+console.log('Reselection, order, exclusion, missing, changed, duplicate, unrelated and trashed clips passed')

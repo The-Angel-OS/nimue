@@ -18,7 +18,7 @@ import {
   type PickedVideoClip,
 } from '@/lib/videoComposer'
 
-import {StitchProject} from '@/components/StitchProject'
+import {StitchProject,plannedClips} from '@/components/StitchProject'
 import {StitchJournal} from '@/components/StitchJournal'
 import {dailyDraft,localDay,cleanupList,historyRows,recordStitch,saveRow,youtubeId,type Stitch} from '@/lib/stitchLedger'
 
@@ -183,7 +183,14 @@ export default function VideoStitchPage() {
       {!!history.length && <details style={{margin:'0 16px',padding:'12px 14px',background:'#122238',borderRadius:16}}>
         <summary style={{cursor:'pointer',fontWeight:750}}>Stitch history · {history.length} on this device</summary>
         <p style={{fontSize:13}}>Sharing opens the upload app. After YouTube finishes processing, paste its link here and check playback before cleaning up.</p>
-        {history.map(row=><StitchReview key={row.output.contentUri} row={row} all={history} update={setHistory} busy={busy}/>)}
+        {history.map(row=><StitchReview key={row.output.contentUri} row={row} apply={cuts=>{
+          if(busy)throw Error('Wait for the current export to finish.')
+          const next=plannedClips(row,cuts,clips)
+          setClips(next)
+          setResult(null)
+          setOutputName('Recut-'+Date.now())
+          setError(null)
+        }} all={history} update={setHistory} busy={busy}/>)}
       </details>}
 
       <div style={{ maxWidth: 640, margin: '0 auto', padding: '14px 14px 32px' }}>
@@ -1040,7 +1047,7 @@ function miniBtnStyle(disabled: boolean): React.CSSProperties {
 }
 
 
-function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(rows:Stitch[])=>void;busy:boolean}) {
+function StitchReview({row,all,update,busy,apply}:{apply:(cuts:{index:number;keep:boolean}[])=>void;row:Stitch;all:Stitch[];update:(rows:Stitch[])=>void;busy:boolean}) {
   const [url,setUrl]=useState('')
   const [proof,setProof]=useState<{id:string;title:string;author:string}>()
   const [working,setWorking]=useState(false)
@@ -1062,7 +1069,7 @@ function StitchReview({row,all,update,busy}:{row:Stitch;all:Stitch[];update:(row
       <div style={{fontSize:13,color:'#b7dcff'}}>{new Date(row.at).toLocaleString()} · {row.trashedAt?'Android cleanup approved':row.archive?'Playback verified':'Keep originals'}</div>
     </summary>
     <div style={{display:'grid',gap:10,marginTop:10}}>
-      <StitchProject key={row.output.contentUri} row={row}/>
+      <StitchProject apply={apply} busy={busy} key={row.output.contentUri} row={row}/>
       <ol style={{paddingLeft:20,fontSize:13}}>{row.clips.map((c,i)=><li key={i}>{c.name} · {formatDuration(c.durationMs)}</li>)}</ol>
       <button style={actionStyle} disabled={locked} onClick={()=>void run(()=>shareComposedVideo(row.output.contentUri))}>Share combined video</button>
       {!row.archive && <>
