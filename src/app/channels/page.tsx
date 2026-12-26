@@ -152,6 +152,7 @@ function ChannelsInner() {
           </button>
         </div>
       </header>
+      <Link href="/people" style={{display:'inline-block',color:'var(--lcars-blue)',padding:'10px 14px',border:'1px solid #779abb77',borderRadius:22}}>People · Messages & voice</Link>
 
       {panel === 'create' && (
         <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>

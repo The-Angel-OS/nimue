@@ -30,11 +30,13 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
   const [phase, setPhase] = useState<Phase>('idle')
   const [room, setRoom] = useState<Room | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const attempt=useRef(0)
   const roomRef = useRef<Room | null>(null)
 
   // Always tear the room down on unmount or channel change.
   useEffect(() => {
     return () => {
+      attempt.current++
       roomRef.current?.disconnect()
       roomRef.current = null
     }
@@ -53,14 +55,17 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
 
   async function join() {
     setNote(null)
+    const ticket=++attempt.current
     setPhase('connecting')
     try {
       const t = await getVoiceToken(spaceId, channelSlug)
+      if(ticket!==attempt.current)return
       const joined = await joinVoiceRoom(t)
+      if(ticket!==attempt.current){joined.disconnect();return}
       roomRef.current = joined
       let announcedLeave = false
       joined.on(RoomEvent.Disconnected, () => {
-        if (!announcedLeave) {
+        if (ticket===attempt.current && !announcedLeave) {
           announcedLeave = true
           postVoiceSystem('📞 Left the voice channel')
         }

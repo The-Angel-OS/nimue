@@ -55,18 +55,35 @@ function ChatSkeleton() {
   )
 }
 
+function ChatRoute(){
+ const params=useSearchParams()
+ return <ChatInner key={getCurrentEnterprise().baseUrl+'|'+params.toString()}/>
+}
 function ChatInner() {
   const sp = useSearchParams()
   const spaceId = sp.get('space') || ''
   const channelSlug = sp.get('channel') || ''
+  const directPerson=/^dm-\d+-\d+$/.test(channelSlug)
   const channelName = sp.get('name') || channelSlug
   const spaceName = sp.get('space_name') || ''
   // The Leo/Nimue guardian DM opens with reserved=1 (set by the /leo redirect).
   // It's reached exclusively through the delta button, so it must NEVER be saved
   // as nimue.lastChannel — that slot backs RESUME, and RESUME is for the last
   // PLACE you were, not the always-one-tap-away guardian line.
-  const reserved = sp.get('reserved') === '1'
+  const reserved = directPerson || sp.get('reserved') === '1'
 
+  const [identity,identify]=useState('')
+  useEffect(()=>{
+    if(!/^dm-[0-9]+-leo$/.test(channelSlug))return
+    const origin=getCurrentEnterprise().baseUrl
+    let active=true
+    void apiFetch('/api/messages-ops/dm-roster',{cache:'no-store'}).then(async r=>{
+      if(!r.ok)return
+      const d=await r.json()
+      if(active&&origin===getCurrentEnterprise().baseUrl&&channelSlug==='dm-'+d.owner+'-leo'&&d.portal&&d.role)identify(d.portal+' · '+String(d.role).replaceAll('_',' '))
+    }).catch(()=>{})
+    return ()=>{active=false}
+  },[channelSlug])
   const [msgs, setMsgs] = useState<ChannelMsg[]>([])
   // ?draft= prefills the composer — how a link elsewhere in the app can hand
   // Leo an opening line (e.g. "I would like my own portal." from /portals).
@@ -612,6 +629,7 @@ function ChatInner() {
       scrollToBottom()
       wake() // poll fast to catch LEO's reply
 
+      if(directPerson)return
       // Drive LEO's response — same as the web (post msg, THEN trigger /api/leo/stream).
       // Without this, channel messages never reach LEO. The decaying poll surfaces
       // the reply (persisted by the stream endpoint) within a couple seconds.
@@ -713,16 +731,17 @@ function ChatInner() {
   return (
     <main style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', paddingTop: 'calc(4.1rem + env(safe-area-inset-top))' }}>
       <PortalRibbon
-        backHref={spaceId ? `/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}` : '/spaces'}
-        backLabel="CHANNELS"
+        backHref={directPerson?'/people':spaceId ? `/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}` : '/spaces'}
+        backLabel={directPerson?'PEOPLE':'CHANNELS'}
       />
       <header style={{ padding: '0 1rem 0.5rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0 }}>
-          <Link href={`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
-            ‹ {spaceName.toUpperCase() || 'CHANNELS'}
+          <Link href={directPerson?'/people':`/channels?space=${encodeURIComponent(spaceId)}&name=${encodeURIComponent(spaceName)}`} style={{ fontSize: '0.6rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)', textDecoration: 'none' }}>
+            ‹ {directPerson?'PEOPLE · PRIVATE MESSAGE':spaceName.toUpperCase() || 'CHANNELS'}
           </Link>
           <button type="button" onClick={openSwitcher} style={{ marginTop: 4, padding: 0, border: 'none', background: 'transparent', fontSize: '1.25rem', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--lcars-blue)', cursor: 'pointer', textAlign: 'left', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} aria-label="Switch channel"># {channelName} <span style={{ fontSize: '0.7rem', color: 'var(--lcars-text-muted)' }}>▾</span></button>
         </div>
+        {identity&&<small style={{maxWidth:'42%',fontSize:12,color:'var(--lcars-amber)'}}>{identity}</small>}
         {/* Pin favorite channel to Home Switchboard */}
         {spaceId && channelSlug && !reserved && (
           <button
@@ -1062,7 +1081,7 @@ function ChatInner() {
       )}
 
       {/* Voice for this channel — fail-soft when the node has no LiveKit. */}
-      {spaceId && channelSlug && <VoiceBar spaceId={spaceId} channelSlug={channelSlug} channelName={channelName} />}
+      {spaceId && channelSlug && <VoiceBar key={spaceId+'.'+channelSlug} spaceId={spaceId} channelSlug={channelSlug} channelName={channelName} />}
 
       {/* Thumb-zone channel bar — tap to switch without leaving the conversation. */}
       <button
@@ -1296,7 +1315,7 @@ function composerIcon(color: string, busy: boolean): React.CSSProperties {
 export default function ChatPage() {
   return (
     <Suspense fallback={<main style={{ padding: '3rem 1rem', color: 'var(--lcars-blue)' }}>⟳ LOADING…</main>}>
-      <ChatInner />
+      <ChatRoute />
     </Suspense>
   )
 }

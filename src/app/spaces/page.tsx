@@ -71,6 +71,7 @@ export default function SpacesPage() {
           )}
         </p>
       </header>
+      <Link href="/people" style={{display:'inline-block',color:'var(--lcars-blue)',padding:'10px 14px',border:'1px solid #779abb77',borderRadius:22}}>People · Messages & voice</Link>
 
       {loading ? (
         <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', color: 'var(--lcars-blue)' }}>

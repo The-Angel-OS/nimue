@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA60 " + state);
+  const result = (state: string) => console.info("GuardianQA61 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);
@@ -51,6 +51,15 @@ export async function checkSession(active: boolean) {
     )
       throw Error();
     result("session-favorites-ok");
+    stage = "people";
+    const { people } = await import("./people");
+    const directory = await read("/api/messages-ops/dm-roster");
+    if (Number(directory.tenantId) !== id) throw Error();
+    people(directory);
+    result("people-ok");
+    if(directory.portal && directory.role) result("portal-role-ok")
+
+
     if (id === 5 && origin.hostname === "clearwater-cruisin.spacesangels.com") {
       stage = "quest";
       const value =
