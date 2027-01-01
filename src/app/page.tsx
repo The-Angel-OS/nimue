@@ -294,6 +294,7 @@ export default function BridgePage() {
       {/* Home applet strip with collapsible reports: Nimue (streaming voice/text), 1-Tap Channels,
           Role-Aware Media, Daily Bread, and Owner-Only Ops (Site Log + Errors). */}
       <HomeAppletStage isOwner={advanced} />
+      <Link href="/people" style={{display:'inline-block',color:'var(--lcars-blue)',padding:'10px 14px',border:'1px solid #779abb77',borderRadius:22}}>People · Messages & voice</Link>
 
       <div style={{ animation: 'lcars-fade-up 600ms ease-out both' }}>
         <h1

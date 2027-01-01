@@ -140,7 +140,7 @@ export async function loadChannelHistory(
     `&sort=-createdAt&limit=${limit}&depth=2` +
     (before ? `&where[createdAt][less_than]=${encodeURIComponent(before)}` : '')
   let data: any = {}
-  if (before) {
+  if (before || channelSlug.startsWith('dm-')) {
     // Paging into history — one-shot, no cache (old pages don't change).
     const res = await apiFetch(q)
     const raw = await res.text()

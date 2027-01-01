@@ -485,3 +485,7 @@ Release candidate 215 (1.3.15) is for review. Verify Google sign-in, portal swit
 ## Phase 60 · Private video projects
 
 Under Favorites & field progress, open collections and choose a collection. Edit video project makes a private draft from its available moments. Adjust the title, captions and order. Removing a shot leaves its bookmark alone. Save and review the timestamped post text, then finish with at least two different videos. Saving a revision reopens the quest. Copying text is manual. No video is rendered or published. This change is separate from Alpha 215.
+
+## Phase 61 · People
+
+Open People from Home, Spaces or Channels. Search the current portal by name or member number. Message opens a two-person conversation shared across your common portals. Voice room prepares an editable invitation. Send it yourself, then both tap Join voice. This is an in-app room without background ringing. The private Leo conversation remains portal-specific. Direct history uses the network to avoid restoring another account’s cache.
