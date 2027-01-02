@@ -1,3 +1,4 @@
+import Incoming from '@/components/Incoming'
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ToastHost />
         <EscalationWatch />
         <ChannelWatch />
+        <Incoming />
         <CameraRecovery />
       </body>
     </html>

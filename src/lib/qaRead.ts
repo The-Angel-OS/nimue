@@ -9,7 +9,7 @@ export async function checkSession(active: boolean) {
     (await App.getInfo()).id !== "com.angels.nimue.guardianqa"
   )
     return;
-  const result = (state: string) => console.info("GuardianQA61 " + state);
+  const result = (state: string) => console.info("GuardianQA62 " + state);
   if (!active) return result("signed-out");
   const ent = getCurrentEnterprise();
   const origin = new URL(ent.baseUrl);
@@ -58,6 +58,23 @@ export async function checkSession(active: boolean) {
     people(directory);
     result("people-ok");
     if(directory.portal && directory.role) result("portal-role-ok")
+    stage="history"
+    const post=async(path:string,data:object)=>{
+      if(getCurrentEnterprise().baseUrl!==ent.baseUrl)throw Error()
+      const res=await apiFetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
+      if(!res.ok)throw Error()
+      return res.json()
+    }
+    const path="/api/leo/conversations"
+    const ctx=await post(path,{action:"context"})
+    if(ctx.tenant!==id||Number(ctx.owner)!==Number(directory.owner))throw Error()
+    if(!Array.isArray((await post(path,{...ctx,action:"list"})).threads))throw Error()
+    result("history-ok")
+    stage="invites"
+    if(!Array.isArray((await post("/api/people/calls",{action:"poll"})).calls))throw Error()
+    result("invites-ok")
+    if(ctx.owner)return
+
 
 
     if (id === 5 && origin.hostname === "clearwater-cruisin.spacesangels.com") {

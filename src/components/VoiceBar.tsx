@@ -14,6 +14,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { getVoiceToken, joinVoiceRoom, RoomEvent, VoiceError, type Room, type VoiceErrorReason } from '@/lib/livekit'
 import { logClientError, describeError } from '@/lib/log'
 import { apiFetch } from '@/lib/payload-client'
+import {signal} from './Incoming'
 import { CallStage } from './CallStage'
 
 type Phase = 'idle' | 'connecting' | 'live'
@@ -30,12 +31,19 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
   const [phase, setPhase] = useState<Phase>('idle')
   const [room, setRoom] = useState<Room | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const ring=useRef('')
+  const [ringing,setRinging]=useState(false)
+  function cancel(){
+    if(ring.current)void signal({action:'leave',id:ring.current}).catch(()=>{})
+    ring.current=''
+  }
   const attempt=useRef(0)
   const roomRef = useRef<Room | null>(null)
 
   // Always tear the room down on unmount or channel change.
   useEffect(() => {
     return () => {
+      cancel()
       attempt.current++
       roomRef.current?.disconnect()
       roomRef.current = null
@@ -53,8 +61,9 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
     }).catch(() => {})
   }
 
-  async function join() {
+  async function join(call=false) {
     setNote(null)
+    setRinging(false)
     const ticket=++attempt.current
     setPhase('connecting')
     try {
@@ -66,6 +75,7 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
       let announcedLeave = false
       joined.on(RoomEvent.Disconnected, () => {
         if (ticket===attempt.current && !announcedLeave) {
+          cancel()
           announcedLeave = true
           postVoiceSystem('📞 Left the voice channel')
         }
@@ -75,6 +85,10 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
       })
       setRoom(joined)
       setPhase('live')
+      if(call)void signal({action:'ring',space:String(spaceId),slug:channelSlug}).then(r=>{
+        if(roomRef.current===joined)ring.current=r.id
+        else void signal({action:'leave',id:r.id}).catch(()=>{})
+      }).catch(()=>{if(roomRef.current===joined)setRinging(true)})
       postVoiceSystem('📞 Joined the voice channel')
     } catch (e) {
       setPhase('idle')
@@ -95,23 +109,26 @@ export function VoiceBar({ spaceId, channelSlug, channelName }: { spaceId: strin
   }
 
   function leave() {
+    cancel()
     roomRef.current?.disconnect()
   }
 
   if (phase === 'live' && room) {
-    return <CallStage room={room} channelName={channelName || channelSlug} onLeave={leave} />
+    return <>{ringing&&<span role="status">Voice connected but invitation failed. Try again in a minute.</span>}<CallStage room={room} channelName={channelName || channelSlug} onLeave={leave} /></>
   }
 
   return (
     <div style={barStyle}>
       <button
         type="button"
-        onClick={join}
+        onClick={()=>join()}
         disabled={phase === 'connecting'}
         style={{ ...pillBtn('var(--lcars-green)'), opacity: phase === 'connecting' ? 0.6 : 1 }}
       >
         {phase === 'connecting' ? 'Connecting…' : '📞 Join voice'}
       </button>
+      {/^dm-[0-9]+-[0-9]+$/.test(channelSlug)&&<button type="button" disabled={phase==='connecting'} style={pillBtn('var(--lcars-green)')} onClick={()=>{setRinging(false);void join(true)}}>Ring &amp; join</button>}
+      {ringing&&<small>Could not ring this contact.</small>}
       {note && <span style={{ fontSize: '0.66rem', color: 'var(--lcars-text-muted)' }}>{note}</span>}
     </div>
   )
